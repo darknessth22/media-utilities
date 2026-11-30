@@ -88,6 +88,7 @@ The user preference behind several of these: **enrich the feature that was named
 
 - Run `python -m pytest tests`. A bare `pytest` collects the bundled `runtime/`.
 - Tests that build a `MainWindow` must **close** it in teardown, or pytest hangs at exit.
+- They must also pass settings with `tutorial_seen=True`. A fresh config queues the first-run welcome, a modal `exec()`, 400 ms later; if that fires mid-test nothing clicks it and the whole run hangs silently (it did at ~27%, depending on timing). Add `-o faulthandler_timeout=60` to find a hang: it prints the stuck stack.
 - `QT_QPA_PLATFORM=offscreen` doesn't rasterise fonts and returns fake HWNDs. Rendered-text and real-window tests must skip there.
 - Scrollbar and range assertions after a single `processEvents()` are racy. Drain the queue, or wait for the async retry (IndexWatcher `_unwatch` retries on a timer).
 - Verify generated Markdown by **rendering** it, and generated PPTX by opening it in PowerPoint over COM (the only check that proves there's no repair prompt).
@@ -170,4 +171,6 @@ The user preference behind several of these: **enrich the feature that was named
 - Folder Rules deletes go through `SHFileOperationW` to the Recycle Bin. EXIF stripping writes to a temp file and swaps, so a failed save never truncates the original.
 - The Workers rate-limit binding is approximate: per data centre and eventually consistent. A 20-request burst against a 5-per-minute limit got about 1 in 4 blocked after roughly 10 requests. Treat it as a damper, not a hard cap.
 - Spotify: scrape the public embed page's `__NEXT_DATA__`, then search YouTube. No API key is used.
+- **The downloader runs the user's yt-dlp nightly, not the bundled one** (`%LOCALAPPDATA%\Videl\ytdlp`, from Settings, Update yt-dlp; `activate_user_ytdlp`). A nightly can break YouTube's n challenge (2026.11.22 with deno: `a.addOnDisposeCallback is not a function`; fixed in 2026.11.24). Then YouTube keeps only separate video and audio streams: downloads still merge them, but the preview, which needs one stream, failed with "Download failed". The preview now falls back to video only. To reproduce a downloader bug, import `core.downloader` first, so the same yt-dlp loads.
+- `download_media` takes the final path from yt-dlp's `post_hooks`, not `prepare_filename`: the latter is the name before post-processing, so audio downloads reported a `.webm` that MP3 extraction had already deleted (History pointed at a missing file). SponsorBlock (`SponsorBlock` + `ModifyChapters` post-processors, YouTube only, skipped for time-range downloads) also changes the file after download. The download file name template (`download_name`) always keeps `{title}` or `{id}` in the name, because yt-dlp skips a download whose file name already exists.
 - Writing non-ASCII into locale JSON through a shell heredoc corrupts it (the console is cp1252). Use `\u` escapes, and verify by codepoint.

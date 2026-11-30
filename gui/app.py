@@ -813,7 +813,7 @@ class SettingsSection(QWidget):
         ("files",     "settings_cat_files",     "document.svg",
          ("paths", "naming")),
         ("downloads", "settings_cat_downloads", "download.svg",
-         ("cookies", "spotify", "tools")),
+         ("download_options", "cookies", "spotify", "tools")),
         ("search",    "settings_cat_search",    "dashboard.svg",
          ("file_search",)),
         ("shortcuts", "settings_cat_shortcuts", "help.svg",
@@ -852,6 +852,7 @@ class SettingsSection(QWidget):
             "behavior":    self._build_behavior_card(),
             "paths":       self._build_paths_card(),
             "naming":      self._build_naming_card(),
+            "download_options": self._build_download_options_card(),
             "cookies":     self._build_cookies_card(),
             "spotify":     self._build_spotify_card(),
             "tools":       self._build_tools_card(),
@@ -1606,6 +1607,71 @@ class SettingsSection(QWidget):
         example = apply_name_template(template, "my_video.mp4", ext="mp4")
         self._template_preview.setText(f"{tr('settings_preview_label')}{example}.mp4")
 
+    def _build_download_options_card(self) -> QFrame:
+        card = self._card()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(10)
+
+        self._hdr_dl_name = self._section_header(tr("settings_header_download_name"))
+        layout.addWidget(self._hdr_dl_name)
+        self._hint_dl_name = QLabel(tr("settings_hint_download_name"))
+        self._hint_dl_name.setObjectName("TextMuted")
+        self._hint_dl_name.setWordWrap(True)
+        self._hint_dl_name.setStyleSheet("font-size: 12px;")
+        layout.addWidget(self._hint_dl_name)
+
+        self._dl_name_input = QLineEdit()
+        self._dl_name_input.setObjectName("PillInput")
+        self._dl_name_input.setPlaceholderText("{title}")
+        self._dl_name_input.setText(self._settings.download_name_template)
+        self._dl_name_input.textChanged.connect(self._on_dl_name_changed)
+        layout.addWidget(self._dl_name_input)
+
+        self._dl_name_preview = QLabel()
+        self._dl_name_preview.setObjectName("TextMuted")
+        self._dl_name_preview.setStyleSheet("font-size: 12px;")
+        layout.addWidget(self._dl_name_preview)
+        self._update_dl_name_preview()
+
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setObjectName("Separator")
+        sep.setFixedHeight(1)
+        layout.addWidget(sep)
+
+        row = QHBoxLayout()
+        self._lbl_sponsorblock = QLabel(tr("settings_label_sponsorblock"))
+        row.addWidget(self._lbl_sponsorblock)
+        row.addStretch()
+        self._sponsorblock_check = QCheckBox()
+        self._sponsorblock_check.setChecked(self._settings.sponsorblock)
+        self._sponsorblock_check.stateChanged.connect(self._on_sponsorblock_changed)
+        row.addWidget(self._sponsorblock_check)
+        layout.addLayout(row)
+        self._hint_sponsorblock = QLabel(tr("settings_hint_sponsorblock"))
+        self._hint_sponsorblock.setObjectName("TextMuted")
+        self._hint_sponsorblock.setWordWrap(True)
+        self._hint_sponsorblock.setStyleSheet("font-size: 12px;")
+        layout.addWidget(self._hint_sponsorblock)
+
+        return card
+
+    def _on_dl_name_changed(self, text: str) -> None:
+        self._settings.download_name_template = text.strip() or "{title}"
+        self._update_dl_name_preview()
+        self._save()
+
+    def _update_dl_name_preview(self) -> None:
+        from core.downloader import download_name
+        sample = {"title": "My video", "channel": "Videl", "date": "2026-11-30", "id": "dQw4w9WgXcQ"}
+        name = download_name(self._settings.download_name_template, fields=sample)
+        self._dl_name_preview.setText(f"{tr('settings_preview_label')}{name}.mp4")
+
+    def _on_sponsorblock_changed(self, _state: int) -> None:
+        self._settings.sponsorblock = self._sponsorblock_check.isChecked()
+        self._save()
+
     def _build_cookies_card(self) -> QFrame:
         card = self._card()
         layout = QVBoxLayout(card)
@@ -1814,6 +1880,13 @@ class SettingsSection(QWidget):
         self._hint_naming.setText(tr("settings_hint_naming"))
         self._template_input.setPlaceholderText(tr("settings_placeholder_naming"))
         self._update_template_preview(self._settings.output_name_template)
+
+        # Downloads
+        self._hdr_dl_name.setText(tr("settings_header_download_name"))
+        self._hint_dl_name.setText(tr("settings_hint_download_name"))
+        self._update_dl_name_preview()
+        self._lbl_sponsorblock.setText(tr("settings_label_sponsorblock"))
+        self._hint_sponsorblock.setText(tr("settings_hint_sponsorblock"))
 
         # Cookies
         self._hdr_cookies.setText(tr("settings_header_cookies"))
@@ -2038,7 +2111,8 @@ class SettingsSection(QWidget):
                    self._ext_bridge_check, self._ext_port_spin,
                    self._cookies_combo, self._cookies_file_input,
                    self._spotify_id_input, self._spotify_secret_input,
-                   self._template_input]
+                   self._template_input, self._dl_name_input,
+                   self._sponsorblock_check]
         if self._startup_check is not None:
             widgets.append(self._startup_check)
         for widget in widgets:
@@ -2070,6 +2144,8 @@ class SettingsSection(QWidget):
         )
         self._cookies_file_input.setText(settings.cookies_file or "")
         self._template_input.setText(settings.output_name_template)
+        self._dl_name_input.setText(settings.download_name_template)
+        self._sponsorblock_check.setChecked(settings.sponsorblock)
         if self._startup_check is not None:
             from utils.startup import is_startup_enabled
             self._startup_check.setChecked(is_startup_enabled())
@@ -2079,13 +2155,15 @@ class SettingsSection(QWidget):
                    self._ext_bridge_check, self._ext_port_spin,
                    self._cookies_combo, self._cookies_file_input,
                    self._spotify_id_input, self._spotify_secret_input,
-                   self._template_input]
+                   self._template_input, self._dl_name_input,
+                   self._sponsorblock_check]
         if self._startup_check is not None:
             widgets.append(self._startup_check)
         for widget in widgets:
             widget.blockSignals(False)
 
         self._update_template_preview(settings.output_name_template)
+        self._update_dl_name_preview()
 
     def sync_theme(self, mode: str) -> None:
         """Update theme combo without triggering _on_theme_changed."""

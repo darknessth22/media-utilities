@@ -27,6 +27,7 @@ _TUTORIAL_DATA_EN = [
         "tips": [
             "Spotify links auto-match to YouTube — no API key needed.",
             "Instagram and TikTok need a cookies file. Set it up in Settings → Cookies.",
+            "Settings → Downloads sets the file name ({title}, {channel}, {date}, {id}) and can skip YouTube sponsor segments.",
             "Save your settings as a Preset to reuse them in one click.",
         ],
     },
@@ -906,6 +907,7 @@ _TUTORIAL_DATA_AR = [
         "tips": [
             "روابط سبوتيفاي تُطابَق تلقائياً مع يوتيوب — بدون مفاتيح API.",
             "إنستغرام وتيك توك يحتاجان ملف cookies. اضبطه من الإعدادات ← Cookies.",
+            "من الإعدادات ← التنزيلات تختار اسم الملف ({title} و{channel} و{date} و{id}) ويمكنك تخطّي مقاطع الرعاة في يوتيوب.",
             "احفظ إعداداتك كقالب لاستخدامها بنقرة واحدة.",
         ],
     },

@@ -28,6 +28,9 @@ class UserSettings:
     cookies_file: str = ""
     hw_accel: str = "none"
     output_name_template: str = "{name}_converted"
+    # Downloads: file name ({title}, {channel}, {date}, {id}) and SponsorBlock.
+    download_name_template: str = "{title}"
+    sponsorblock: bool = False
     presets: dict = field(default_factory=dict)
     start_with_windows: bool = False
     language: str = "en"

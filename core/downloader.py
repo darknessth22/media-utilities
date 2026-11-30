@@ -79,6 +79,35 @@ def get_platform(url: str) -> str:
     return "unsupported"
 
 
+# Placeholders for Settings > Downloads > File name, as yt-dlp output fields.
+DOWNLOAD_NAME_FIELDS = {
+    "title": "%(title).150B",
+    "channel": "%(channel,uploader|Unknown).80B",
+    "date": "%(upload_date>%Y-%m-%d|)s",
+    "id": "%(id)s",
+}
+
+# SponsorBlock categories cut out when "Skip sponsor segments" is on.
+SPONSORBLOCK_CATEGORIES = ["sponsor", "selfpromo", "interaction"]
+
+
+def download_name(template: str, platform: str = "", fields: dict | None = None) -> str:
+    """Turn a template like '{channel} - {title}' into a yt-dlp file name
+    (no extension). *fields* swaps in sample values for the Settings preview."""
+    real = fields is None
+    fields = fields or DOWNLOAD_NAME_FIELDS
+    t = re.sub(r'[<>:"/\\|?*]', "_", (template or "").strip()) or "{title}"
+    if real:
+        t = t.replace("%", "%%")  # a literal % would start a yt-dlp field
+    # Each video needs its own name, or yt-dlp finds the earlier file and
+    # skips the download. Instagram titles repeat, so it always gets the id.
+    if "{id}" not in t and ("{title}" not in t or platform == "instagram"):
+        t += " [{id}]"
+    for key, value in fields.items():
+        t = t.replace("{" + key + "}", value)
+    return t
+
+
 def parse_time(time_str: str) -> int:
     """Convert H:MM:SS / M:SS / S string to seconds."""
     parts = list(map(int, time_str.split(":")))
@@ -959,10 +988,12 @@ def download_media(
 
     url = normalize_url(url)
 
-    # Instagram titles are often identical (blank / caption-less) across an
-    # account's posts, so %(title)s alone collides and later downloads
-    # overwrite earlier ones. Append the post id to keep filenames unique.
-    _name_part = "%(title).150B [%(id)s]" if platform == "instagram" else "%(title).150B"
+    try:
+        from core.settings import SettingsManager as _SM
+        _s = _SM.load()
+    except Exception:
+        _s = None
+    _name_part = download_name(getattr(_s, "download_name_template", ""), platform)
 
     if playlist_mode == "full":
         output_template = (
@@ -982,15 +1013,11 @@ def download_media(
     # Resolve cookie source — file wins over browser (more reliable)
     _cookie_file: str | None = None
     _cookie_browser: str | None = None
-    try:
-        from core.settings import SettingsManager as _SM
-        _s = _SM.load()
+    if _s is not None:
         if _s.cookies_file and os.path.exists(_s.cookies_file):
             _cookie_file = _s.cookies_file
         elif _s.cookies_browser.strip():
             _cookie_browser = _s.cookies_browser.strip().lower()
-    except Exception:
-        pass
     # Fallback: cookies.txt dropped next to the executable
     if not _cookie_file and os.path.exists("cookies.txt"):
         _cookie_file = "cookies.txt"
@@ -1055,6 +1082,13 @@ def download_media(
         _vaf_container = _VIDEO_AUDIO_CODEC_MAP[vaf_key][1] if vaf_key in _VIDEO_AUDIO_CODEC_MAP else "mp4"
         ydl_opts["merge_output_format"] = _vaf_container
 
+    # SponsorBlock only knows YouTube, and a time-range download is already cut.
+    if getattr(_s, "sponsorblock", False) and platform == "youtube" and not (start_time and end_time):
+        ydl_opts.setdefault("postprocessors", []).extend([
+            {"key": "SponsorBlock", "categories": SPONSORBLOCK_CATEGORIES, "when": "after_filter"},
+            {"key": "ModifyChapters", "remove_sponsor_segments": SPONSORBLOCK_CATEGORIES},
+        ])
+
     if platform == "unsupported":
         return {
             "success": False,
@@ -1081,7 +1115,10 @@ def download_media(
                     "playlist_files": list(final_paths),
                 }
 
-            downloaded_file = ydl.prepare_filename(info)
+            # post_hooks get the file after every post-processor (MP3
+            # extraction, SponsorBlock cuts); prepare_filename is the name
+            # before them, e.g. a .webm that no longer exists.
+            downloaded_file = final_paths[-1] if final_paths else ydl.prepare_filename(info)
 
         final_size = _finalize_downloaded_file(downloaded_file, media_type, video_codec, force_codec)
 
@@ -1240,8 +1277,13 @@ def fetch_playlist_entries(url: str) -> list[dict]:
 def get_preview_stream_url(url: str) -> dict:
     """Extract a playable stream URL for preview (US2)."""
     try:
-        # Prefer a merged <=720p MP4; fall back to any single-file best format.
-        ydl_opts = {"quiet": True, "format": "best[height<=720][ext=mp4]/best[height<=720]/best"}
+        # Prefer a merged <=720p MP4; fall back to any single-file best format,
+        # then to video only: when yt-dlp can't solve YouTube's n challenge it
+        # drops every stream that carries both, and a silent preview still
+        # shows the picture for choosing a trim range.
+        ydl_opts = {"quiet": True, "format": (
+            "best[height<=720][ext=mp4]/best[height<=720]/best/"
+            "bestvideo[height<=720][ext=mp4]/bestvideo[height<=720]/bestvideo")}
         with YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
             if not info:
