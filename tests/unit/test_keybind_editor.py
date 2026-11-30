@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 import tempfile
 
 import pytest
@@ -89,7 +90,7 @@ def test_rebinding_applies_live_and_persists(app, monkeypatch):
     from gui.app import MainWindow
     from gui.theme import ThemeManager
 
-    window = MainWindow(SettingsManager.load(), ThemeManager(app))
+    window = MainWindow(replace(SettingsManager.load(), tutorial_seen=True), ThemeManager(app))
     app.processEvents()
     try:
         section = window._settings_section_widget
@@ -131,7 +132,7 @@ def test_rebinding_does_not_leak_shortcuts(app, monkeypatch):
     from gui.app import MainWindow
     from gui.theme import ThemeManager
 
-    window = MainWindow(SettingsManager.load(), ThemeManager(app))
+    window = MainWindow(replace(SettingsManager.load(), tutorial_seen=True), ThemeManager(app))
     app.processEvents()
     try:
         before = len(window.findChildren(QShortcut))

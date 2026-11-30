@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -20,7 +21,7 @@ def window():
     from gui.app import MainWindow
     from gui.theme import ThemeManager
 
-    win = MainWindow(SettingsManager.load(), ThemeManager(app))
+    win = MainWindow(replace(SettingsManager.load(), tutorial_seen=True), ThemeManager(app))
     app.processEvents()
     yield win, app
 
