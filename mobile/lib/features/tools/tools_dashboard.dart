@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/videl_theme.dart';
 import '../downloader/downloader_page.dart';
 import 'batch_tools.dart';
+import 'collage_page.dart';
 import 'tool_pages.dart';
 
 class _Tool {
@@ -29,6 +30,8 @@ final _tools = <_Tool>[
       (_) => const CompressPage(), const Color(0xFF22C55E)),
   _Tool(Icons.merge_rounded, 'Merge', 'Join clips into one video',
       (_) => const MergePage(), const Color(0xFFA855F7)),
+  _Tool(Icons.dashboard_customize_rounded, 'Collage', 'Photos and videos on one canvas',
+      (_) => const CollagePage(), const Color(0xFFE879F9)),
   _Tool(Icons.volume_off_rounded, 'Mute', 'Remove the sound from a video',
       (_) => const MutePage(), const Color(0xFFEC4899)),
   _Tool(Icons.audio_file_rounded, 'Extract Audio', 'Save a video\'s sound as MP3',

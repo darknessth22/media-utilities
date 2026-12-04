@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit_config.dart';
@@ -43,6 +44,28 @@ class FfmpegRunner {
     final rc = await session.getReturnCode();
     if (!ReturnCode.isSuccess(rc)) {
       throw Exception('ffmpeg failed: ${await session.getAllLogsAsString()}');
+    }
+  }
+
+  // run() with an argument list (paths need no quoting). The error is ffmpeg's
+  // last few log lines, short enough for a status line.
+  static Future<void> runArgs(List<String> args,
+      {double durationSec = 0, ProgressCb? onProgress}) async {
+    FFmpegKitConfig.enableStatisticsCallback((Statistics s) {
+      if (durationSec <= 0 || onProgress == null) return;
+      final pct = (s.getTime() / 1000.0) / durationSec * 100.0;
+      onProgress(pct.clamp(0, 100).toDouble());
+    });
+    final session = await FFmpegKit.executeWithArguments(args);
+    final rc = await session.getReturnCode();
+    if (!ReturnCode.isSuccess(rc)) {
+      final lines = (await session.getAllLogsAsString() ?? '')
+          .split('\n')
+          .where((l) => l.trim().isNotEmpty)
+          .toList();
+      throw Exception(lines.isEmpty
+          ? 'ffmpeg failed'
+          : lines.sublist(math.max(0, lines.length - 3)).join('\n'));
     }
   }
 
