@@ -25,7 +25,7 @@ def test_several_files_only_offer_tools_that_take_several():
     assert tools and set(tools) <= MULTI
     assert "merge" in tools and "trim" not in tools
     # A mix only fits tools that take every one of the files.
-    assert suggest_tools(["a.mp4", "b.jpg"]) == ["convert", "watermark", "pixel_art"]
+    assert suggest_tools(["a.mp4", "b.jpg"]) == ["convert", "collage", "watermark", "pixel_art"]
 
 
 def test_unknown_or_empty():

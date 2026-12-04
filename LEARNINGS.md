@@ -83,6 +83,7 @@ The user preference behind several of these: **enrich the feature that was named
 - `QTextDocument.setMarkdown()` silently truncates at an unclosed void HTML tag. Pass the text through `_close_void_html()` first.
 - Paint canvases store strokes in **image** coordinates, commit each stroke on release, and keep the width per stroke. Subtractive edits are painted from a **fold** of all strokes, never stroke by stroke.
 - `set_image` must be idempotent: sections call it on refresh, and reloading would wipe the selection.
+- **Collage crop is derived, never stored** (`_Item.crop` = `cover_crop(source, box, zoom, focus)`). Layouts, gap changes, shape changes and side handles only change the box; the picture refills it and keeps the part the user chose. The selection and crop overlay are drawn in the view's `drawForeground`, and the view handles the selected item's handles itself, so they work under other items. The preview plays each video through a `QMediaPlayer` + `QVideoSink`, painting `frame.toImage()`; ignore invalid frames so a finished clip keeps its last picture, as the export's `eof_action=repeat` does.
 
 ## Tests
 

@@ -41,6 +41,7 @@ All builds are on the [Releases](https://github.com/darknessth22/media-utilities
 
 **Video and audio**
 - Convert, Compress, Trim, Merge, Transform (resize, crop, rotate) and GIF Creator
+- Collage: photos and videos on one canvas (Instagram 9:16, 1:1, 4:5, 3:4 and 1.91:1, or 16:9) with ready layouts or free placement; double-click an item to choose which part of it shows, pull a side to reshape it, and press Play to watch the videos in place. Saved as a video or an image
 - Audio Mixing, Subtitles (burn in SRT, VTT or ASS captions), Jump-Cutter (removes silent gaps)
 - Auto-Chunker (split files by duration or size), Batch Watermark, Metadata Scrubber (strips GPS, timestamps and EXIF)
 

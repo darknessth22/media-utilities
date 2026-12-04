@@ -50,6 +50,7 @@ from gui.tabs.document_section import DocumentSection
 from gui.tabs.gif_section import GifSection
 from gui.tabs.compress_section import CompressSection
 from gui.tabs.merge_section import MergeSection
+from gui.tabs.collage_section import CollageSection
 from gui.tabs.spatial_section import SpatialSection
 from gui.tabs.history_section import HistorySection
 from gui.tabs.mux_section import MuxSection
@@ -223,6 +224,14 @@ _SECTIONS_META = [
         "icon": "merge.svg",
         "tab_keys": ["tab_merge_videos"],
         "action_key": "action_merge",
+    },
+    {
+        "id": "collage",
+        "cls": CollageSection,
+        "label_key": "section_collage",
+        "icon": "collage.svg",
+        "tab_keys": ["tab_collage"],
+        "action_key": "action_export_collage",
     },
     {
         "id": "spatial",

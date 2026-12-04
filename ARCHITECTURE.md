@@ -4,7 +4,7 @@ Videl is an offline desktop media workstation built on PySide6. Media work goes 
 
 ```
 main.py  ->  MainWindow (gui/app.py)
-               |-- sidebar, home grid, Ctrl+K palette  ->  26 tool sections
+               |-- sidebar, home grid, Ctrl+K palette  ->  27 tool sections
                |-- settings, history, how-to-use, bug reporter
                |-- background services (tray, hotkeys, bridge, watchers, updater)
 
@@ -135,6 +135,7 @@ Each section id is followed by the `core/` module that does its work.
 - `trim`: `trimmer`
 - `gif`, `compress`, `merge`: logic in the GUI section (see Layers)
 - `spatial`: `spatial`
+- `collage`: `collage`. Items live on a `QGraphicsScene` in canvas pixels at 1080p (pos is the box centre, rotation the angle, `crop` the shown part of the source); export is one ffmpeg pass: a `color` background, then each item cropped, scaled, rotated and overlaid in layer order. The canvas view, not the item, handles corner resizing, so the selected item's corners work even under another item.
 - `mux`: `muxer`
 - `chunk`: `chunker`
 - `jumpcut`: `jumpcutter`

@@ -43,6 +43,7 @@ _TOOL_COLOR: dict[str, str] = {
     "convert":   "#22D3EE",
     "compress":  "#22C55E",
     "merge":     "#A855F7",
+    "collage":   "#E879F9",
     "trim":      "#F97316",
     "mux":       "#EC4899",
     "gif":       "#FACC15",
@@ -72,6 +73,7 @@ _TOOL_CATEGORY: dict[str, str] = {
     "convert": "video",
     "compress": "video",
     "merge": "video",
+    "collage": "image",
     "trim": "video",
     "mux": "audio",
     "gif": "video",
@@ -102,7 +104,7 @@ _TOOL_CATEGORY: dict[str, str] = {
 _TOOL_ORDER: list[str] = [
     "download", "convert", "compress", "merge", "trim", "mux", "gif",
     "spatial", "document", "scrub", "chunk", "watermark", "frame_grabber",
-    "palette", "bg_eraser", "vocal_isolator", "upscaler", "video_upscaler",
+    "palette", "collage", "bg_eraser", "vocal_isolator", "upscaler", "video_upscaler",
     "pdf_toolkit", "jumpcut", "subtitles", "transcript", "image_editor",
     "photo_restore", "pixel_art", "folder_rules", "history",
 ]

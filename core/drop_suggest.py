@@ -21,6 +21,7 @@ _ACCEPTS: dict[str, set[str]] = {
     "trim": _VIDEO_BASIC | _AUDIO,
     "gif": _VIDEO,
     "merge": _VIDEO,
+    "collage": _VIDEO | _IMAGE,
     "pdf_toolkit": {".pdf"},
     "document": {".pdf", ".docx", ".pptx", ".md", ".markdown", ".gif"} | _IMAGE,
     "subtitles": _VIDEO | _SUBS,
@@ -44,7 +45,7 @@ _ACCEPTS: dict[str, set[str]] = {
 
 # Tools whose section takes several files at once (populate_files or
 # populate_batch_files); the rest take one.
-MULTI = {"convert", "merge", "image_editor", "pixel_art", "scrub", "watermark"}
+MULTI = {"convert", "merge", "collage", "image_editor", "pixel_art", "scrub", "watermark"}
 
 
 def suggest_tools(paths: list[str]) -> list[str]:

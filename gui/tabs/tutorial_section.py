@@ -203,6 +203,27 @@ _TUTORIAL_DATA_EN = [
         ],
     },
     {
+        "emoji": "▦",
+        "title": "Collage",
+        "description": (
+            "Put photos and videos together on one canvas, for Reels, posts or YouTube."
+        ),
+        "steps": [
+            "Click Add photos or videos, or drop them on the canvas.",
+            "Pick a canvas shape (Instagram post, portrait, Reels, YouTube) and a background colour.",
+            "Click a layout to fill its cells in order, or place items yourself.",
+            "Double-click an item to choose which part of it shows: drag the picture, scroll to zoom.",
+            "Drag to move, pull a corner to resize or a side to change the shape, and set the angle of the selected item.",
+            "Choose the length and the sound, then click Export.",
+        ],
+        "tips": [
+            "Only photos? The collage is saved as a PNG or JPG image.",
+            "Anything outside the canvas is cut off in the export.",
+            "Loop shorter videos so every cell keeps moving until the end.",
+            "Press Play under the canvas to watch the videos move in place before you export.",
+        ],
+    },
+    {
         "emoji": "🔏",
         "title": "Watermark",
         "description": (
@@ -1079,6 +1100,27 @@ _TUTORIAL_DATA_AR = [
         ],
     },
     {
+        "emoji": "▦",
+        "title": "مجمّع الصور",
+        "description": (
+            "اجمع صوراً وفيديوهات على لوحة واحدة، للريلز أو المنشورات أو يوتيوب."
+        ),
+        "steps": [
+            "انقر 'إضافة صور أو فيديوهات' أو اسحبها إلى اللوحة.",
+            "اختر شكل اللوحة (منشور إنستغرام، طولي، ريلز، يوتيوب) ولون الخلفية.",
+            "انقر تخطيطاً لملء خاناته بالترتيب، أو ضع العناصر بنفسك.",
+            "انقر نقراً مزدوجاً على عنصر لتختار الجزء الظاهر منه: اسحب الصورة، واستخدم العجلة للتكبير.",
+            "اسحب للتحريك، واسحب أحد الأركان لتغيير الحجم أو أحد الجوانب لتغيير الشكل، واضبط زاوية العنصر المحدد.",
+            "اختر المدة والصوت، ثم انقر 'تصدير'.",
+        ],
+        "tips": [
+            "صور فقط؟ يُحفظ المجمّع كصورة PNG أو JPG.",
+            "أي جزء خارج اللوحة يُقصّ عند التصدير.",
+            "فعّل تكرار الفيديوهات الأقصر لتبقى كل خانة متحركة حتى النهاية.",
+            "اضغط 'تشغيل' أسفل اللوحة لترى الفيديوهات تتحرك في أماكنها قبل التصدير.",
+        ],
+    },
+    {
         "emoji": "🔏",
         "title": "علامة مائية",
         "description": (
@@ -1771,37 +1813,38 @@ _TUTORIAL_SECTION_IDS: list[str | None] = [
     "spatial",         # 6  Transform Media
     "mux",             # 7  Audio Mux
     "merge",           # 8  Merge Videos
-    "watermark",       # 9  Watermark
-    "frame_grabber",   # 10 Frame Grabber
-    "palette",         # 11 Hex Palette
-    "vocal_isolator",  # 12 Vocal Isolator
-    "bg_eraser",       # 13 BG Eraser
-    "upscaler",        # 14 AI Upscaler
-    "scrub",           # 15 Metadata Scrubber
-    "chunk",           # 16 Auto-Chunker
-    "history",         # 17 History
-    "settings",        # 18 Settings
-    None,              # 19 Tips & Power Features
-    None,              # 20 Keyboard Shortcuts
-    "pdf_toolkit",     # 21 PDF Toolkit
-    "jumpcut",         # 22 Jump-Cutter
-    "subtitles",       # 23 Subtitles (burn-in)
-    "transcript",      # 24 AI Transcript
-    "bug_reporter",    # 25 Bug Reporter
-    None,              # 26 Browser Extension (cross-cutting, no own section)
-    None,              # 27 Smart Updater (cross-cutting, no own section)
-    None,              # 28 Quick Open (Ctrl+K) — cross-cutting
-    None,              # 29 Drag & Drop on Home — cross-cutting
-    None,              # 30 Filter Tools by Category — cross-cutting
-    None,              # 31 Linux & Cross-Platform — cross-cutting
-    "image_editor",    # 32 Image Editor
-    "video_upscaler",  # 33 AI Video Upscaler
-    "photo_restore",   # 34 AI Photo Restore
-    "folder_rules",    # 35 Folder Rules
-    None,              # 36 Find Files (global overlay, no section)
-    None,              # 37 Screen Tools (global overlays, no section)
-    "pixel_art",       # 38 Pixel Art
-    None,              # 39 Videl Pro and your license (Settings → License)
+    "collage",         # 9  Collage
+    "watermark",       # 10 Watermark
+    "frame_grabber",   # 11 Frame Grabber
+    "palette",         # 12 Hex Palette
+    "vocal_isolator",  # 13 Vocal Isolator
+    "bg_eraser",       # 14 BG Eraser
+    "upscaler",        # 15 AI Upscaler
+    "scrub",           # 16 Metadata Scrubber
+    "chunk",           # 17 Auto-Chunker
+    "history",         # 18 History
+    "settings",        # 19 Settings
+    None,              # 20 Tips & Power Features
+    None,              # 21 Keyboard Shortcuts
+    "pdf_toolkit",     # 22 PDF Toolkit
+    "jumpcut",         # 23 Jump-Cutter
+    "subtitles",       # 24 Subtitles (burn-in)
+    "transcript",      # 25 AI Transcript
+    "bug_reporter",    # 26 Bug Reporter
+    None,              # 27 Browser Extension (cross-cutting, no own section)
+    None,              # 28 Smart Updater (cross-cutting, no own section)
+    None,              # 29 Quick Open (Ctrl+K) — cross-cutting
+    None,              # 30 Drag & Drop on Home — cross-cutting
+    None,              # 31 Filter Tools by Category — cross-cutting
+    None,              # 32 Linux & Cross-Platform — cross-cutting
+    "image_editor",    # 33 Image Editor
+    "video_upscaler",  # 34 AI Video Upscaler
+    "photo_restore",   # 35 AI Photo Restore
+    "folder_rules",    # 36 Folder Rules
+    None,              # 37 Find Files (global overlay, no section)
+    None,              # 38 Screen Tools (global overlays, no section)
+    "pixel_art",       # 39 Pixel Art
+    None,              # 40 Videl Pro and your license (Settings → License)
 ]
 
 
