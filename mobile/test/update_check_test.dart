@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:videl_mobile/core/update_checker.dart';
 
@@ -13,6 +15,11 @@ Map<String, dynamic> rel(String tag, {bool apk = true, bool prerelease = false})
     };
 
 void main() {
+  test('kAppVersion matches pubspec.yaml, or the phone offers its own version forever', () {
+    final line = File('pubspec.yaml').readAsLinesSync().firstWhere((l) => l.startsWith('version:'));
+    expect(line.split(':')[1].trim().split('+')[0], kAppVersion);
+  });
+
   test('an Android-only release reaches phones even though it is not "latest"', () {
     final info = newestApk([rel('android-5.3.3'), rel('v5.3.2'), rel('v5.3.1')], '5.3.2');
     expect(info?.latestVersion, '5.3.3');

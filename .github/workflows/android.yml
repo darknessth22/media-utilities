@@ -61,6 +61,12 @@ jobs:
         working-directory: mobile
         run: flutter pub get
 
+      # kAppVersion must match pubspec.yaml: a phone running an APK that
+      # reports an older version offers its own release as an update forever.
+      - name: Check the app version
+        working-directory: mobile
+        run: flutter test test/update_check_test.dart
+
       - name: Generate launcher icons
         working-directory: mobile
         run: dart run flutter_launcher_icons
