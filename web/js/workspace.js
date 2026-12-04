@@ -151,12 +151,25 @@ export function renderWorkspace(main, tool, initialFiles = []) {
   }
   let liveTimer = 0;
   let liveCanvasBox = null;
+  let collage = null;           // the Collage tool's editor (tools/collage.js)
 
   function renderPreview() {
     liveBitmap?.close?.();
     liveBitmap = null;
     previewToken++;               // abandon any detection still running for a removed file
     state.preparing = false;
+    if (tool.preview === "collage") {
+      // One editor for the page: it keeps each file's place, size and crop.
+      if (!collage) {
+        collage = tool.editor();
+        collage.setValues(values);
+      }
+      if (!collage.el.isConnected) { previewBox.replaceChildren(collage.el); collage.mount(); }
+      collage.sync(state.files, state.probes).then((failed) => {
+        if (failed.length) setStatus("Some files couldn't be opened", failed.join(" "), true);
+      });
+      return;
+    }
     const file = state.files[0];
     if (!file || !tool.preview) { previewBox.replaceChildren(); return; }
     if (tool.preview === "video" || tool.preview === "timeline") {
@@ -243,6 +256,7 @@ export function renderWorkspace(main, tool, initialFiles = []) {
   }
 
   function scheduleLive() {
+    if (tool.preview === "collage") { collage?.setValues(values); return; }
     if (tool.preview !== "live" && tool.preview !== "compare") return;
     clearTimeout(liveTimer);
     liveTimer = setTimeout(renderLive, 120);
@@ -574,6 +588,7 @@ export function renderWorkspace(main, tool, initialFiles = []) {
       duration: p0.duration || 0, width: p0.width, height: p0.height,
       durations: state.probes.map((p) => p?.duration || 0),
       start: state.start, end: state.end,
+      collage: collage?.snapshot(), canvas: collage?.canvas(),
     };
     let cancelled = false;
     try {
@@ -640,6 +655,7 @@ export function renderWorkspace(main, tool, initialFiles = []) {
   return () => {
     clearTimeout(liveTimer);
     liveBitmap?.close?.();
+    collage?.destroy();
     for (const u of urls) URL.revokeObjectURL(u);
     if (state.busy && usesFFmpeg()) cancelFFmpeg();
   };

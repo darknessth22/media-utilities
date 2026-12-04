@@ -105,6 +105,9 @@ The user preference behind several of these: **enrich the feature that was named
 - **WhatsApp Desktop/Web sends a GIF file from the computer as a still image.** Not a Videl bug: the site's GIF was checked (72 frames, infinite loop, NETSCAPE2.0 block present) and plays as a GIF when sent from the phone. WhatsApp itself flattens GIFs uploaded from a computer. Workarounds: send from the phone, or attach it as a Document.
 - `wrangler pages project create` now deploys to **Workers static assets** and writes a `wrangler.jsonc` named after the folder. Rename it to the real project (`videl-web`), or the next `wrangler deploy` creates a second site.
 
+- **An SVG icon file needs `xmlns="http://www.w3.org/2000/svg"`** to show on the site (the icons are CSS masks loaded by URL). Qt on the desktop draws it without, so icons copied from `assets/icons/` may need it added.
+- **Collage (web)**: `runFFmpeg` takes `args` as a function of FFmpeg's reading of the inputs (it runs `-i` on every input first), because the browser can't tell whether a video has sound and mapping a missing audio stream fails. Photos go to FFmpeg as upright PNGs drawn from `createImageBitmap`, which applies the EXIF turn that FFmpeg ignores. The editor (`js/tools/collage.js`) lives for the whole page, so files keep their place and crop when more are added.
+
 ## Background remover (web)
 
 - ISNet int8 (46 MB) matches the desktop fp32 model at IoU 0.995-1.0, and fp16 (88 MB) at 1.0. int8 is the default: half the download for no visible difference. The browser pipeline matched the Python reference at IoU 0.9994.

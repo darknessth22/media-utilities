@@ -51,6 +51,7 @@ const TIME_RE = /time=\s*(\d+):(\d+):(\d+(?:\.\d+)?)/;
 /**
  * Run one FFmpeg command.
  * inputs:   [{ name, file }] written into the in-memory filesystem first
+ * args:     FFmpeg arguments, or a function of FFmpeg's reading of the inputs that returns them
  * output:   file name to read back
  * duration: expected output length in seconds, for the progress ratio
  */
@@ -77,6 +78,16 @@ export async function runFFmpeg({ inputs, args, output, type, duration, onProgre
     for (const { name, data } of extraFiles) {
       await ffmpeg.writeFile(name, data);
       written.push(name);
+    }
+    if (typeof args === "function") {
+      // args(probe): FFmpeg's description of the inputs (streams, sizes) comes
+      // first, so a tool can build its command from what the files hold.
+      const lines = [];
+      const keep = ({ message }) => lines.push(message);
+      ffmpeg.on("log", keep);
+      await ffmpeg.exec(["-hide_banner", ...inputs.flatMap(({ name }) => ["-i", name])]);  // no output: exits non-zero
+      ffmpeg.off("log", keep);
+      args = args(lines.join("\n"));
     }
     onStatus?.({ phase: "working" });
     const code = await ffmpeg.exec(args);

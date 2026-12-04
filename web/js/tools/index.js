@@ -1,6 +1,7 @@
 import { videoTools } from "./video.js";
 import { pdfTools } from "./pdf.js";
 import { imageTools, bgEraserTool } from "./image.js";
+import { collageTool } from "./collage.js";
 
 export const GROUPS = [
   { id: "video", name: "Video and audio", note: "FFmpeg, running inside this tab." },
@@ -38,6 +39,7 @@ const META = {
   mux: { color: "#EC4899", takes: "Video, plus audio", gives: "Video with new sound" },
   split: { color: "#06B6D4", takes: "A long video or recording", gives: "Parts in the same format" },
   transform: { color: "#FB923C", takes: "Video", gives: "Rotated, cropped or smaller MP4" },
+  collage: { color: "#E879F9", takes: "Photos and videos", gives: "MP4, or PNG for photos only" },
   "pdf-merge": { color: "#EF4444", takes: "Two or more PDFs", gives: "One PDF" },
   "pdf-split": { color: "#EF4444", takes: "PDF", gives: "PDF pages or ZIP" },
   "pdf-rotate": { color: "#EF4444", takes: "PDF", gives: "Rotated PDF" },
@@ -56,6 +58,6 @@ const META = {
 // remover take any number of files as one job.
 const BATCH = new Set(["convert", "compress", "transform", "pixel-art", "pdf-rotate", "pdf-to-images"]);
 
-export const TOOLS = [...videoTools, ...pdfTools, ...imageTools, bgEraserTool, ...downloadTools]
+export const TOOLS = [...videoTools, collageTool, ...pdfTools, ...imageTools, bgEraserTool, ...downloadTools]
   .map((t) => ({ ...t, ...META[t.id], batch: BATCH.has(t.id) }));
 export const toolById = (id) => TOOLS.find((t) => t.id === id);

@@ -422,6 +422,19 @@ p { margin: 0; }
 .preview.is-pixel canvas, .preview.is-pixel img { image-rendering: pixelated; }
 .preview-note { color: var(--muted); font-size: var(--t-sm); margin-top: 10px; }
 
+/* Collage editor ---------------------------------------------------------------- */
+.collage { margin-top: 16px; user-select: none; -webkit-user-select: none; }
+.collage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.collage-bar[hidden] { display: none; }
+.collage-label { color: var(--muted); font-size: var(--t-sm); margin-right: 4px; }
+.collage-bar .btn[aria-pressed="true"] { border-color: var(--tool, var(--ribbon)); background: color-mix(in srgb, var(--tool, var(--ribbon)) 22%, transparent); }
+.collage-bar .btn-primary { margin-left: auto; }
+.collage-angle { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--muted); }
+.collage-angle input { width: 140px; }
+.collage-stage { display: flex; justify-content: center; }
+.collage-canvas { display: block; border-radius: 12px; touch-action: none; background: #6e6e6e; }
+.collage-canvas:focus-visible { outline: 2px solid var(--ribbon-light); outline-offset: 3px; }
+
 /* Before / after compare (background remover) ------------------------------------- */
 .compare { position: relative; width: fit-content; max-width: 100%; margin: 16px auto 0; border-radius: 12px; overflow: hidden; touch-action: pan-y; }
 .compare-before { display: block; max-width: 100%; max-height: min(64vh, 760px); width: auto; height: auto; }
