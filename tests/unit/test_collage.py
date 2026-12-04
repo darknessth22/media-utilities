@@ -130,3 +130,23 @@ def test_free_mark_sits_bottom_right_above_everything(tmp_path, monkeypatch):
     corner = out.crop((720 - 180, 720 - 80, 720 - 22, 720 - 22))
     assert max(corner.tobytes()) > 200   # the white "Videl" text
     assert out.getpixel((10, 10)) == (0, 0, 0)
+
+
+def test_sequence_plays_videos_one_after_another_with_their_sound(tmp_path):
+    vid, _ = _make(tmp_path)
+    items = [Item(vid, 270, 540, 540, 304, is_video=True, duration=2.0, has_audio=True),
+             Item(vid, 810, 540, 540, 304, is_video=True, duration=2.0, has_audio=True)]
+    cmd = collage.build_command(items, (1080, 1080), "#000000", "x.mp4", audio="mix", sequence=True,
+                                loop=True)
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "-stream_loop" not in cmd  # each video plays once in its turn
+    assert "[2:v]tpad=start_duration=2.000:start_mode=clone" in graph and "[1:v]tpad" not in graph
+    assert "[2:a]adelay=2000:all=1" in graph and "normalize=0" in graph
+    assert cmd[cmd.index("-t") + 1] == "4.000"  # the two lengths added up
+
+    dest = str(tmp_path / "seq.mp4")
+    collage.render(items, collage.CANVASES["1:1"], "#000000", dest, job_id="s", scale=2 / 3,
+                   audio=1, sequence=True)
+    data = _streams(dest)
+    assert 3.8 < float(data["format"]["duration"]) < 4.3
+    assert any(s["codec_type"] == "audio" for s in data["streams"])

@@ -72,4 +72,21 @@ void main() {
     expect(graph, contains('[2:v]scale=238:-1,format=rgba,colorchannelmixer=aa=0.85[mk]'));
     expect(graph, contains('[o1][mk]overlay=W-w-32:H-h-32[om];[om]format=yuv420p[v]'));
   });
+
+  test('one after another: each video and its sound wait for their turn', () {
+    final items = [video('/a.mp4', duration: 2), video('/b.mp4', duration: 3)];
+    final args = buildCollageArgs(items, canvas, '000000', '/out.mp4',
+        audio: 'mix', loop: true, sequence: true);
+    final graph = args[args.indexOf('-filter_complex') + 1];
+    expect(args, isNot(contains('-stream_loop')));
+    expect(graph, contains('[2:v]tpad=start_duration=2.000:start_mode=clone,'));
+    expect(graph, isNot(contains('[1:v]tpad')));
+    expect(graph, contains('[1:a]adelay=0:all=1[d1];[2:a]adelay=2000:all=1[d2]'));
+    expect(graph, contains('[d1][d2]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[a]'));
+    expect(args, containsAllInOrder(['-map', '[a]', '-t', '5.000']));
+
+    final one = buildCollageArgs(items, canvas, '000000', '/out.mp4', audio: 1, sequence: true);
+    expect(one[one.indexOf('-filter_complex') + 1], contains('[2:a]adelay=2000:all=1[d2];[d2]anull[a]'));
+    expect(one, containsAllInOrder(['-map', '[a]']));
+  });
 }

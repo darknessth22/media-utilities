@@ -125,26 +125,34 @@ def _even(v: float) -> int:
 
 def build_command(items: list[Item], canvas: tuple, background: str, dest: str, *,
                   scale: float = 1.0, duration: float | None = None, loop: bool = False,
-                  audio="none", mark: str | None = None) -> list[str]:
+                  audio="none", mark: str | None = None, sequence: bool = False) -> list[str]:
     """The ffmpeg command for the collage. An image file (`dest` .png/.jpg) renders
     one frame; anything else is an MP4 of `duration` seconds (default: the longest
     video). `audio`: "none", "mix" (every video with sound) or an item index.
-    `mark`: an image put small in the bottom-right corner, above everything."""
+    `mark`: an image put small in the bottom-right corner, above everything.
+    `sequence`: the videos play one after another in list order instead of
+    together; each shows its first frame until its turn and its last frame after,
+    and its sound plays in its turn (the default length is then their sum)."""
     still = os.path.splitext(dest)[1].lower() in (".png", ".jpg", ".jpeg")
     width, height = _even(canvas[0] * scale), _even(canvas[1] * scale)
+    starts, t = {}, 0.0
+    for n, item in enumerate(items, start=1):
+        if item.is_video:
+            starts[n], t = (t if sequence else 0.0), t + item.duration
     if duration is None:
-        duration = max((i.duration for i in items if i.is_video), default=5.0) or 5.0
+        longest = max((i.duration for i in items if i.is_video), default=5.0)
+        duration = (t if sequence else longest) or 5.0
 
     cmd = [ffmpeg_path, "-y", "-v", "error",
            "-f", "lavfi", "-i", f"color=c=0x{background.lstrip('#')}:s={width}x{height}:r={FPS}"]
     filters, last = [], "0:v"
     for n, item in enumerate(items, start=1):
         if item.is_video:
-            cmd += (["-stream_loop", "-1"] if loop else []) + ["-i", item.path]
+            cmd += (["-stream_loop", "-1"] if loop and not sequence else []) + ["-i", item.path]
         else:
             cmd += ([] if still else ["-loop", "1", "-framerate", str(FPS)]) + ["-i", item.path]
         w, h = _even(item.w * scale), _even(item.h * scale)
-        chain = []
+        chain = [f"tpad=start_duration={starts[n]:.3f}:start_mode=clone"] if starts.get(n) else []
         if tuple(item.crop) != (0.0, 0.0, 1.0, 1.0):
             x, y, cw, ch = item.crop
             chain.append(f"crop=iw*{cw:.6f}:ih*{ch:.6f}:iw*{x:.6f}:ih*{y:.6f}")
@@ -176,14 +184,20 @@ def build_command(items: list[Item], canvas: tuple, background: str, dest: str, 
             sound = [n for n, i in enumerate(items, start=1) if i.is_video and i.has_audio]
         elif isinstance(audio, int) and 0 <= audio < len(items) and items[audio].has_audio:
             sound = [audio + 1]
-    if len(sound) > 1:
-        ins = "".join(f"[{n}:a]" for n in sound)
+    ins = "".join(f"[{n}:a]" for n in sound)
+    if sequence and sound:  # each sound waits for its video's turn; they never overlap
+        for n in sound:
+            filters.append(f"[{n}:a]adelay={round(starts[n] * 1000)}:all=1[d{n}]")
+        ins = "".join(f"[d{n}]" for n in sound)
+        filters.append(f"{ins}amix=inputs={len(sound)}:duration=longest:dropout_transition=0:normalize=0[a]"
+                       if len(sound) > 1 else f"{ins}anull[a]")
+    elif len(sound) > 1:
         filters.append(f"{ins}amix=inputs={len(sound)}:duration=longest:dropout_transition=0[a]")
 
     cmd += ["-filter_complex", ";".join(filters), "-map", "[v]"]
     if still:
         return cmd + ["-frames:v", "1"] + (["-q:v", "2"] if not dest.lower().endswith(".png") else []) + [dest]
-    if len(sound) > 1:
+    if len(sound) > 1 or (sequence and sound):
         cmd += ["-map", "[a]"]
     elif sound:
         cmd += ["-map", f"{sound[0]}:a"]

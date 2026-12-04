@@ -93,6 +93,8 @@ class _CollagePageState extends State<CollagePage> {
   bool _longest = true;
   double _seconds = 10;
   bool _loop = false;
+  bool _sequence = false; // the videos play one after another instead of together
+  final _started = <CollageItem>{}; // videos the preview has started since the last restart
   Object _sound = 'none'; // 'none', 'mix' or a CollageItem
   bool _soundChosen = false;
   bool _hd = false; // 1080p is Pro
@@ -107,6 +109,12 @@ class _CollagePageState extends State<CollagePage> {
   // View: the canvas's top-left on screen and screen px per canvas px.
   Offset _o = Offset.zero;
   double _s = 1;
+  // The view: the size that fits the screen (_fit), zoomed and moved by the user.
+  double _fit = 1, _zoom = 1;
+  Offset _pan = Offset.zero;
+  Size _viewSize = Size.zero;
+  ({Offset focal0, double zoom0, Offset o0, double s0})? _viewDrag;
+  bool _full = false; // the canvas takes the screen; the settings tabs are hidden
   _Drag? _drag;
   Offset? _doubleTapAt;
 
@@ -166,7 +174,10 @@ class _CollagePageState extends State<CollagePage> {
       if (file != path) _temps.add(file);
       return CollageItem(path: file, source: path, srcW: w, srcH: h);
     }
-    final c = VideoPlayerController.file(File(path));
+    // mixWithOthers: without it each player takes Android's audio focus on
+    // play, which pauses the one before, so only one video ever plays.
+    final c = VideoPlayerController.file(File(path),
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
     try {
       await c.initialize();
       await c.seekTo(Duration.zero); // show the first frame
@@ -274,7 +285,8 @@ class _CollagePageState extends State<CollagePage> {
 
   double get _length {
     if (!_longest) return _seconds;
-    final d = _items.where((i) => i.isVideo).map((i) => i.duration).fold(0.0, math.max);
+    final lengths = _items.where((i) => i.isVideo).map((i) => i.duration);
+    final d = _sequence ? lengths.fold(0.0, (a, b) => a + b) : lengths.fold(0.0, math.max);
     return d > 0 ? d : 5.0;
   }
 
@@ -283,19 +295,33 @@ class _CollagePageState extends State<CollagePage> {
 
   void _applyPlayback() {
     for (final e in _players.entries) {
-      e.value.setLooping(_loop);
+      e.value.setLooping(_loop && !_sequence);
       e.value.setVolume(_hears(e.key) ? 1 : 0);
     }
   }
 
   Future<void> _restartAll() async {
-    await Future.wait(_players.values.map((c) => c.seekTo(Duration.zero)));
     for (final c in _players.values) {
-      c.play();
+      c.pause();
     }
+    await Future.wait(_players.values.map((c) => c.seekTo(Duration.zero)));
+    _started.clear();
     _clock
       ..reset()
       ..start();
+    _startDue();
+  }
+
+  /// Starts each video when its turn comes: all at once, or one after another
+  /// in layer order, as the export does.
+  void _startDue() {
+    final now = _clock.elapsedMilliseconds / 1000;
+    var start = 0.0;
+    for (final it in _items.where((i) => i.isVideo)) {
+      final c = _players[it];
+      if (c != null && start <= now && _started.add(it)) c.play();
+      if (_sequence) start += it.duration;
+    }
   }
 
   Future<void> _play() async {
@@ -303,7 +329,7 @@ class _CollagePageState extends State<CollagePage> {
     _applyPlayback();
     await _restartAll();
     _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (_clock.elapsedMilliseconds / 1000 >= _length) _restartAll();
+      _clock.elapsedMilliseconds / 1000 >= _length ? _restartAll() : _startDue();
     });
   }
 
@@ -390,11 +416,34 @@ class _CollagePageState extends State<CollagePage> {
     setState(() {
       _sel = hit;
       _cropping = hit != null;
+      if (hit == null) _fitView();
     });
+  }
+
+  void _fitView() {
+    _zoom = 1;
+    _pan = Offset.zero;
+  }
+
+  Offset _centered(double s) =>
+      Offset((_viewSize.width - _canvas.width * s) / 2, (_viewSize.height - _canvas.height * s) / 2);
+
+  /// Keeps the canvas on screen: it can move as far as it overflows, plus the margin.
+  Offset _clampPan(Offset p, double s) {
+    final ox = math.max(0.0, _canvas.width * s - _viewSize.width) / 2 + 28;
+    final oy = math.max(0.0, _canvas.height * s - _viewSize.height) / 2 + 28;
+    return Offset(p.dx.clamp(-ox, ox), p.dy.clamp(-oy, oy));
+  }
+
+  /// Pinch with nothing selected zooms the view; a drag on empty space moves it.
+  void _startView(Offset at) {
+    _drag = null;
+    _viewDrag = (focal0: at, zoom0: _zoom, o0: _o, s0: _s);
   }
 
   void _onScaleStart(ScaleStartDetails d) {
     final at = d.localFocalPoint;
+    _viewDrag = null;
     final sel = _sel;
     if (sel != null && _cropping) {
       _drag = _Drag('crop', sel, at);
@@ -411,16 +460,28 @@ class _CollagePageState extends State<CollagePage> {
       _drag = _Drag('pinch', sel, at);
       return;
     }
-    final hit = _hit(at);
+    final hit = d.pointerCount > 1 ? null : _hit(at);
     if (hit == null) {
-      _drag = null;
+      _startView(at);
       return;
     }
     setState(() => _sel = hit);
-    _drag = _Drag(d.pointerCount > 1 ? 'pinch' : 'move', hit, at);
+    _drag = _Drag('move', hit, at);
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
+    final v = _viewDrag;
+    if (v != null) {
+      final z = (v.zoom0 * d.scale).clamp(1.0, 6.0);
+      final s = _fit * z;
+      // The canvas point under the fingers at the start stays under them.
+      final o = d.localFocalPoint - (v.focal0 - v.o0) / v.s0 * s;
+      setState(() {
+        _zoom = z;
+        _pan = o - _centered(s);
+      });
+      return;
+    }
     final dr = _drag;
     if (dr == null) return;
     final it = dr.item;
@@ -524,6 +585,7 @@ class _CollagePageState extends State<CollagePage> {
       scale: _hd ? 1.0 : 2 / 3,
       duration: _longest ? null : _seconds,
       loop: _loop,
+      sequence: _sequence,
       audio: sound is CollageItem ? _items.indexOf(sound) : sound,
       mark: mark,
     );
@@ -571,6 +633,11 @@ class _CollagePageState extends State<CollagePage> {
               onPressed: () => _playing ? setState(_stopPreview) : _play(),
             ),
           IconButton(
+            tooltip: _full ? 'Show the settings' : 'Full screen',
+            icon: Icon(_full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+            onPressed: () => setState(() => _full = !_full),
+          ),
+          IconButton(
             tooltip: 'Add photos and videos',
             icon: const Icon(Icons.add_photo_alternate_outlined),
             onPressed: (_loading || _busy) ? null : _pick,
@@ -587,23 +654,25 @@ class _CollagePageState extends State<CollagePage> {
                 onPressed: () => setState(() => _cropping = false),
               ),
             ),
-          const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-            Tab(text: 'Files'),
-            Tab(text: 'Canvas'),
-            Tab(text: 'Layout'),
-            Tab(text: 'Item'),
-            Tab(text: 'Export'),
-          ]),
-          SizedBox(
-            height: 190,
-            child: TabBarView(children: [
-              _pane(_filesTab()),
-              _pane(_canvasTab()),
-              _pane(_layoutTab()),
-              _pane(_itemTab()),
-              _pane(_exportTab()),
+          if (!_full) ...[
+            const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              Tab(text: 'Files'),
+              Tab(text: 'Canvas'),
+              Tab(text: 'Layout'),
+              Tab(text: 'Item'),
+              Tab(text: 'Export'),
             ]),
-          ),
+            SizedBox(
+              height: 190,
+              child: TabBarView(children: [
+                _pane(_filesTab()),
+                _pane(_canvasTab()),
+                _pane(_layoutTab()),
+                _pane(_itemTab()),
+                _pane(_exportTab()),
+              ]),
+            ),
+          ],
           _runBar(),
         ]),
       ),
@@ -619,8 +688,11 @@ class _CollagePageState extends State<CollagePage> {
     return LayoutBuilder(builder: (context, bc) {
       final cv = _canvas;
       const m = 28.0; // room for handles and parts off the canvas
-      _s = math.min((bc.maxWidth - 2 * m) / cv.width, (bc.maxHeight - 2 * m) / cv.height);
-      _o = Offset((bc.maxWidth - cv.width * _s) / 2, (bc.maxHeight - cv.height * _s) / 2);
+      _viewSize = bc.biggest;
+      _fit = math.min((bc.maxWidth - 2 * m) / cv.width, (bc.maxHeight - 2 * m) / cv.height);
+      _s = _fit * _zoom;
+      _pan = _clampPan(_pan, _s);
+      _o = _centered(_s) + _pan;
       final canvasRect = _o & Size(cv.width * _s, cv.height * _s);
       final sel = _sel;
       return GestureDetector(
@@ -630,7 +702,10 @@ class _CollagePageState extends State<CollagePage> {
         onDoubleTap: _onDoubleTap,
         onScaleStart: _onScaleStart,
         onScaleUpdate: _onScaleUpdate,
-        onScaleEnd: (_) => _drag = null,
+        onScaleEnd: (_) {
+          _drag = null;
+          _viewDrag = null;
+        },
         child: ClipRect(
           child: Stack(children: [
             Positioned.fromRect(rect: canvasRect, child: ColoredBox(color: _bg)),
@@ -655,6 +730,16 @@ class _CollagePageState extends State<CollagePage> {
               Center(
                 child: Text(_loading ? 'Opening...' : 'Tap + to add photos and videos',
                     style: const TextStyle(color: VidelColors.textSecondary)),
+              ),
+            if (_zoom > 1.01)
+              Positioned(
+                right: 8,
+                top: 8,
+                child: IconButton.filledTonal(
+                  tooltip: 'Fit the canvas',
+                  icon: const Icon(Icons.fit_screen),
+                  onPressed: () => setState(_fitView),
+                ),
               ),
           ]),
         ),
@@ -715,7 +800,9 @@ class _CollagePageState extends State<CollagePage> {
       ]),
       const SizedBox(height: 10),
       _label('Tap to select, drag to move, pinch to resize, twist to turn. '
-          'Double-tap an item to choose the part it shows.'),
+          'Double-tap an item to choose the part it shows. '
+          'With nothing selected, pinch to zoom the view and drag empty space to move around; '
+          'the full-screen button at the top gives the canvas the whole screen.'),
     ]);
   }
 
@@ -854,10 +941,21 @@ class _CollagePageState extends State<CollagePage> {
       ]);
     }
     final withAudio = _items.where((i) => i.isVideo && i.hasAudio).toList();
+    void order(bool sequence) => setState(() {
+          _stopPreview();
+          _sequence = sequence;
+        });
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (_items.where((i) => i.isVideo).length > 1)
+        Wrap(spacing: 6, children: [
+          ChoiceChip(
+              label: const Text('Play together'), selected: !_sequence, onSelected: (_) => order(false)),
+          ChoiceChip(
+              label: const Text('One after another'), selected: _sequence, onSelected: (_) => order(true)),
+        ]),
       Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         ChoiceChip(
-          label: const Text('Longest video'),
+          label: Text(_sequence ? 'All the videos' : 'Longest video'),
           selected: _longest,
           onSelected: (_) => setState(() => _longest = true),
         ),
@@ -876,16 +974,17 @@ class _CollagePageState extends State<CollagePage> {
           label: '${_seconds.round()} s',
           onChanged: (v) => setState(() => _seconds = v),
         ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        title: const Text('Loop shorter videos'),
-        value: _loop,
-        onChanged: (v) => setState(() {
-          _loop = v;
-          _applyPlayback();
-        }),
-      ),
+      if (!_sequence) // one after another, each video plays once in its turn
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Loop shorter videos'),
+          value: _loop,
+          onChanged: (v) => setState(() {
+            _loop = v;
+            _applyPlayback();
+          }),
+        ),
       Row(children: [
         const Text('Sound  ', style: TextStyle(fontSize: 13)),
         Expanded(
@@ -895,7 +994,7 @@ class _CollagePageState extends State<CollagePage> {
             items: [
               const DropdownMenuItem(value: 'none', child: Text('No sound')),
               if (withAudio.length > 1)
-                const DropdownMenuItem(value: 'mix', child: Text('Mix all videos with sound')),
+                const DropdownMenuItem(value: 'mix', child: Text('All videos with sound')),
               for (final v in withAudio)
                 DropdownMenuItem(
                   value: v,

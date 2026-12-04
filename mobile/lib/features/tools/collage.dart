@@ -154,13 +154,25 @@ List<String> buildCollageArgs(
   bool loop = false,
   Object audio = 'none',
   String? mark,
+  bool sequence = false,
 }) {
   final lower = dest.toLowerCase();
   final still = lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
   final width = _even(canvas.width * scale), height = _even(canvas.height * scale);
+  // sequence: the videos play one after another in list order, each on its
+  // first frame until its turn and its last frame after, with its sound in its turn.
+  final starts = <int, double>{};
+  var total = 0.0;
+  for (var n = 1; n <= items.length; n++) {
+    if (items[n - 1].isVideo) {
+      starts[n] = sequence ? total : 0.0;
+      total += items[n - 1].duration;
+    }
+  }
   if (duration == null) {
     final longest = items.where((i) => i.isVideo).map((i) => i.duration).fold(0.0, math.max);
-    duration = longest > 0 ? longest : 5.0;
+    final length = sequence ? total : longest;
+    duration = length > 0 ? length : 5.0;
   }
   final bg = background.startsWith('#') ? background.substring(1) : background;
 
@@ -170,12 +182,13 @@ List<String> buildCollageArgs(
   for (var n = 1; n <= items.length; n++) {
     final item = items[n - 1];
     if (item.isVideo) {
-      args.addAll([if (loop) ...['-stream_loop', '-1'], '-i', item.path]);
+      args.addAll([if (loop && !sequence) ...['-stream_loop', '-1'], '-i', item.path]);
     } else {
       args.addAll([if (!still) ...['-loop', '1', '-framerate', '$collageFps'], '-i', item.path]);
     }
     final w = _even(item.w * scale), h = _even(item.h * scale);
-    final chain = <String>[];
+    final start = starts[n] ?? 0.0;
+    final chain = <String>[if (start > 0) 'tpad=start_duration=${start.toStringAsFixed(3)}:start_mode=clone'];
     final (x, y, cw, ch) = item.crop;
     if ((x, y, cw, ch) != (0.0, 0.0, 1.0, 1.0)) {
       String f(double v) => v.toStringAsFixed(6);
@@ -219,7 +232,17 @@ List<String> buildCollageArgs(
       sound = [audio + 1];
     }
   }
-  if (sound.length > 1) {
+  final soundGraph = sound.length > 1 || (sequence && sound.isNotEmpty);
+  if (sequence && sound.isNotEmpty) {
+    // Each sound waits for its video's turn; they never overlap, so no normalising.
+    for (final n in sound) {
+      filters.add('[$n:a]adelay=${(starts[n]! * 1000).round()}:all=1[d$n]');
+    }
+    final ins = sound.map((n) => '[d$n]').join();
+    filters.add(sound.length > 1
+        ? '${ins}amix=inputs=${sound.length}:duration=longest:dropout_transition=0:normalize=0[a]'
+        : '${ins}anull[a]');
+  } else if (sound.length > 1) {
     final ins = sound.map((n) => '[$n:a]').join();
     filters.add('${ins}amix=inputs=${sound.length}:duration=longest:dropout_transition=0[a]');
   }
@@ -228,7 +251,7 @@ List<String> buildCollageArgs(
   if (still) {
     return [...args, '-frames:v', '1', if (!lower.endsWith('.png')) ...['-q:v', '2'], dest];
   }
-  if (sound.length > 1) {
+  if (soundGraph) {
     args.addAll(['-map', '[a]']);
   } else if (sound.isNotEmpty) {
     args.addAll(['-map', '${sound.first}:a']);

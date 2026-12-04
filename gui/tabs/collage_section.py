@@ -611,6 +611,14 @@ class CollageSection(QWidget):
         lay.setSpacing(8)
         self._hdr_export = _header(tr("hdr_collage_export"))
         lay.addWidget(self._hdr_export)
+        row = QHBoxLayout()
+        self._lbl_order = QLabel(tr("lbl_collage_order"))
+        row.addWidget(self._lbl_order)
+        self._order_combo = QComboBox()
+        self._order_combo.addItems([tr("collage_order_together"), tr("collage_order_sequence")])
+        self._order_combo.currentIndexChanged.connect(self._on_order)
+        row.addWidget(self._order_combo, 1)
+        lay.addLayout(row)
         self._longest_check = QCheckBox(tr("chk_collage_longest"))
         self._longest_check.setChecked(True)
         lay.addWidget(self._longest_check)
@@ -886,16 +894,34 @@ class CollageSection(QWidget):
             self._preview_timer.stop()
             self._play_btn.setText(tr("btn_play"))
             return
+        self._play_btn.setText(tr("btn_pause"))
         if not self._players:
             for item in self._items():
                 if item.info["is_video"]:
                     self._players.append((item, *self._make_player(item)))
             self._preview_t = 0.0
             self._apply_preview_sound()
-        for _item, player, _audio in self._players:
-            player.play()
+            return  # _on_media_status starts them once all have loaded, so they start together
         self._preview_timer.start()
-        self._play_btn.setText(tr("btn_pause"))
+        self._sync_players()
+
+    def _sequence(self) -> bool:
+        return self._order_combo.currentIndex() == 1
+
+    def _on_order(self, _index: int) -> None:
+        self._stop_preview()
+        self._loop_check.setEnabled(not self._sequence())  # each video plays once in its turn
+
+    def _sync_players(self) -> None:
+        """Play every video whose turn has come and that has not ended."""
+        t = 0.0
+        for item, player, _audio in self._players:
+            start = t if self._sequence() else 0.0
+            t += item.info["duration"]
+            if (start <= self._preview_t
+                    and player.playbackState() != QMediaPlayer.PlaybackState.PlayingState
+                    and player.mediaStatus() != QMediaPlayer.MediaStatus.EndOfMedia):
+                player.play()
 
     def _make_player(self, item: _Item):
         player, audio, sink = QMediaPlayer(self), QAudioOutput(self), QVideoSink(self)
@@ -915,23 +941,30 @@ class CollageSection(QWidget):
             item.update()
 
     def _on_media_status(self, player, status) -> None:
-        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._loop_check.isChecked():
+        if status == QMediaPlayer.MediaStatus.EndOfMedia and self._loop_check.isChecked()                 and not self._sequence():
             player.setPosition(0)
             player.play()
+        loading = (QMediaPlayer.MediaStatus.NoMedia, QMediaPlayer.MediaStatus.LoadingMedia)
+        if (self._play_btn.isChecked() and not self._preview_timer.isActive()
+                and not any(p.mediaStatus() in loading for _i, p, _a in self._players)):
+            self._preview_timer.start()  # the last video has loaded: start them together
+            self._sync_players()
 
     def _preview_length(self) -> float:
         if not self._longest_check.isChecked():
             return self._seconds_spin.value()
-        return max((i.info["duration"] for i, _p, _a in self._players), default=0.0) or 5.0
+        lengths = [i.info["duration"] for i, _p, _a in self._players]
+        return (sum(lengths) if self._sequence() else max(lengths, default=0.0)) or 5.0
 
     def _preview_tick(self) -> None:
-        """At the end of the collage's length, start every video again."""
+        """Start each video in its turn; at the end of the collage's length, start over."""
         self._preview_t += self._preview_timer.interval() / 1000
         if self._preview_t >= self._preview_length():
             self._preview_t = 0.0
             for _item, player, _audio in self._players:
+                player.pause()
                 player.setPosition(0)
-                player.play()
+        self._sync_players()
 
     def _apply_preview_sound(self) -> None:
         sound = self._sound_combo.currentData()
@@ -983,6 +1016,8 @@ class CollageSection(QWidget):
         for w in (self._longest_check, self._seconds_spin, self._loop_check, self._sound_combo,
                   self._lbl_seconds, self._lbl_sound):
             w.setVisible(not still)
+        for w in (self._lbl_order, self._order_combo):
+            w.setVisible(len(videos) > 1)
         self._seconds_spin.setEnabled(not self._longest_check.isChecked())
         self._hint_export.setText(tr("hint_collage_photos_only") if still else "")
         self._hint_export.setVisible(still)
@@ -1028,6 +1063,7 @@ class CollageSection(QWidget):
             "duration": None if self._longest_check.isChecked() else self._seconds_spin.value(),
             "loop": self._loop_check.isChecked(),
             "audio": sound,
+            "sequence": self._sequence(),
         }
         canvas = collage.CANVASES[self._shape]
         bg = self.background.name()
@@ -1103,6 +1139,9 @@ class CollageSection(QWidget):
         self._reset_crop_btn.setText(tr("btn_collage_reset_crop"))
         self._hint_crop.setText(tr("hint_collage_crop"))
         self._hdr_export.setText(tr("hdr_collage_export"))
+        self._lbl_order.setText(tr("lbl_collage_order"))
+        for n, key in enumerate(("collage_order_together", "collage_order_sequence")):
+            self._order_combo.setItemText(n, tr(key))
         self._longest_check.setText(tr("chk_collage_longest"))
         self._lbl_seconds.setText(tr("lbl_collage_seconds"))
         self._loop_check.setText(tr("chk_collage_loop"))
