@@ -31,6 +31,7 @@ LAYOUTS = ("blank", "2h", "2v", "2x2", "3x3", "1+2")
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v"}
 FPS = 30
+MARK = ("assets", "collage_mark.png")  # the Videl mark on free collages (core.edition.free_user)
 _FLAGS = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 
 
@@ -124,10 +125,11 @@ def _even(v: float) -> int:
 
 def build_command(items: list[Item], canvas: tuple, background: str, dest: str, *,
                   scale: float = 1.0, duration: float | None = None, loop: bool = False,
-                  audio="none") -> list[str]:
+                  audio="none", mark: str | None = None) -> list[str]:
     """The ffmpeg command for the collage. An image file (`dest` .png/.jpg) renders
     one frame; anything else is an MP4 of `duration` seconds (default: the longest
-    video). `audio`: "none", "mix" (every video with sound) or an item index."""
+    video). `audio`: "none", "mix" (every video with sound) or an item index.
+    `mark`: an image put small in the bottom-right corner, above everything."""
     still = os.path.splitext(dest)[1].lower() in (".png", ".jpg", ".jpeg")
     width, height = _even(canvas[0] * scale), _even(canvas[1] * scale)
     if duration is None:
@@ -159,6 +161,13 @@ def build_command(items: list[Item], canvas: tuple, background: str, dest: str, 
         # A video that ends keeps its last frame (overlay's eof_action=repeat).
         filters.append(f"[{last}][p{n}]overlay={x}:{y}[o{n}]")
         last = f"o{n}"
+    if mark:
+        n = len(items) + 1
+        cmd += ([] if still else ["-loop", "1", "-framerate", str(FPS)]) + ["-i", mark]
+        mw, margin = _even(min(width, height) * 0.22), round(min(width, height) * 0.03)
+        filters.append(f"[{n}:v]scale={mw}:-1,format=rgba,colorchannelmixer=aa=0.85[mk]")
+        filters.append(f"[{last}][mk]overlay=W-w-{margin}:H-h-{margin}[om]")
+        last = "om"
     filters.append(f"[{last}]format=yuv420p[v]" if not still else f"[{last}]null[v]")
 
     sound = []
@@ -185,10 +194,24 @@ def build_command(items: list[Item], canvas: tuple, background: str, dest: str, 
 
 
 def render(items: list[Item], canvas: tuple, background: str, dest: str, *, job_id: str,
-           progress_cb=None, **opts) -> None:
+           progress_cb=None, layout: str | None = None, **opts) -> None:
     """Run build_command; `progress_cb(fraction)` while a video renders. Raises
     RuntimeError with ffmpeg's message on failure. Cancel with
-    utils.process_registry.cancel_job(job_id)."""
+    utils.process_registry.cancel_job(job_id).
+
+    Free collages (core.edition): 720p, a few items, no 3x3 layout, and the Videl
+    mark; Pro lifts all four. The gates raise videl_pro.quota.ProRequired before
+    anything runs, and never count a free run."""
+    from core.edition import free_user, pro_gate
+    from core.paths import resource_path
+
+    if opts.get("scale", 1.0) >= 1.0:
+        pro_gate("collage_hd")
+    if layout == "3x3":
+        pro_gate("collage_3x3")
+    pro_gate("collage", files=len(items))
+    if free_user():
+        opts["mark"] = resource_path(*MARK)
     temps = []
     try:
         ready = []

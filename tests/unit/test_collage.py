@@ -2,11 +2,22 @@
 import json
 import subprocess
 
+import pytest
 from PIL import Image
 
 from core import collage
 from core.collage import Item
 from utils.ffmpeg import ffmpeg_path, ffprobe_path
+
+
+@pytest.fixture(autouse=True)
+def _as_pro(monkeypatch):
+    """Renders here run as a Pro user whatever license this machine has; the free
+    limits are tested in videl_pro/tests/test_license.py."""
+    import core.edition
+
+    monkeypatch.setattr(core.edition, "pro_gate", lambda *a, **k: None)
+    monkeypatch.setattr(core.edition, "free_user", lambda: False)
 
 
 def _make(tmp_path):
@@ -101,3 +112,21 @@ def test_audio_from_one_video_and_crop_in_command(tmp_path):
     graph = cmd[cmd.index("-filter_complex") + 1]
     assert "crop=iw*0.500000" in graph and "color=c=0x123456" in cmd[cmd.index("lavfi") + 2]
     assert cmd[cmd.index("-map", cmd.index("-map") + 1) + 1] == "2:a"
+
+
+def test_free_mark_sits_bottom_right_above_everything(tmp_path, monkeypatch):
+    import core.edition
+
+    cmd = collage.build_command([Item("p.png", 540, 540, 200, 200)], (1080, 1080), "#000000", "x.png",
+                                mark="mark.png")
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert cmd[cmd.index("mark.png") - 1] == "-i" and "[2:v]scale=238:-1" in graph
+    assert graph.index("overlay=W-w-32:H-h-32") > graph.index("[1:v]")
+
+    monkeypatch.setattr(core.edition, "free_user", lambda: True)
+    dest = str(tmp_path / "marked.png")
+    collage.render([], collage.CANVASES["1:1"], "#000000", dest, job_id="m", scale=2 / 3)
+    out = Image.open(dest).convert("RGB")
+    corner = out.crop((720 - 180, 720 - 80, 720 - 22, 720 - 22))
+    assert max(corner.tobytes()) > 200   # the white "Videl" text
+    assert out.getpixel((10, 10)) == (0, 0, 0)

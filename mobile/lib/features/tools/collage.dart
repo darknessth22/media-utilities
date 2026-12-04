@@ -142,7 +142,8 @@ int _even(double v) => math.max(2, _pyRound(v / 2) * 2);
 /// The ffmpeg arguments (without the program name) for the collage. An image
 /// `dest` (.png/.jpg) renders one frame; anything else is an MP4 of `duration`
 /// seconds (default: the longest video). `audio`: 'none', 'mix' (every video
-/// with sound) or an item index.
+/// with sound) or an item index. `mark`: an image put small in the bottom-right
+/// corner, above everything (the Videl mark on a free collage).
 List<String> buildCollageArgs(
   List<CollageItem> items,
   CollageCanvas canvas,
@@ -152,6 +153,7 @@ List<String> buildCollageArgs(
   double? duration,
   bool loop = false,
   Object audio = 'none',
+  String? mark,
 }) {
   final lower = dest.toLowerCase();
   final still = lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
@@ -193,6 +195,16 @@ List<String> buildCollageArgs(
     // A video that ends keeps its last frame (overlay's eof_action=repeat).
     filters.add('[$last][p$n]overlay=$ox:$oy[o$n]');
     last = 'o$n';
+  }
+  if (mark != null) {
+    // The Videl mark on a free collage: small, bottom right, above everything.
+    final n = items.length + 1;
+    args.addAll([if (!still) ...['-loop', '1', '-framerate', '$collageFps'], '-i', mark]);
+    final side = math.min(width, height);
+    final mw = _even(side * 0.22), margin = _pyRound(side * 0.03);
+    filters.add('[$n:v]scale=$mw:-1,format=rgba,colorchannelmixer=aa=0.85[mk]');
+    filters.add('[$last][mk]overlay=W-w-$margin:H-h-$margin[om]');
+    last = 'om';
   }
   filters.add(still ? '[$last]null[v]' : '[$last]format=yuv420p[v]');
 

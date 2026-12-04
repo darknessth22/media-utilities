@@ -6,11 +6,13 @@ import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
+import 'package:videl_pro_mobile/videl_pro_mobile.dart';
 
 import '../../core/native_bridges/ffmpeg_runner.dart';
 import '../../core/native_bridges/python_runner.dart';
@@ -93,7 +95,7 @@ class _CollagePageState extends State<CollagePage> {
   bool _loop = false;
   Object _sound = 'none'; // 'none', 'mix' or a CollageItem
   bool _soundChosen = false;
-  bool _hd = true;
+  bool _hd = false; // 1080p is Pro
   // Preview
   bool _playing = false;
   Timer? _tick;
@@ -494,7 +496,18 @@ class _CollagePageState extends State<CollagePage> {
       setState(() => _status = 'Storage permission required');
       return;
     }
+    // Pro extras first: a refused export never uses one of the free jobs.
+    final layout = _layout, items = _items.length, hd = _hd;
+    if (!mounted ||
+        !await proAllows(context, () async {
+          if (hd) await Pro.gate('collage_hd');
+          if (layout == '3x3') await Pro.gate('collage_3x3');
+          await Pro.gate('collage', files: items);
+        })) {
+      return;
+    }
     if (!mounted || !await jobAllowed(context)) return;
+    final mark = await Pro.isFree() ? await _markFile() : null;
     final still = !_hasVideo;
     final outDir = '/storage/emulated/0/${still ? 'Pictures' : 'Movies'}/Videl';
     await Directory(outDir).create(recursive: true);
@@ -512,6 +525,7 @@ class _CollagePageState extends State<CollagePage> {
       duration: _longest ? null : _seconds,
       loop: _loop,
       audio: sound is CollageItem ? _items.indexOf(sound) : sound,
+      mark: mark,
     );
     setState(() {
       _busy = true;
@@ -771,7 +785,7 @@ class _CollagePageState extends State<CollagePage> {
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final (id, name) in _layouts)
           ChoiceChip(
-            label: Text(name),
+            label: Text(id == '3x3' && hasPro ? '$name (Pro)' : name),
             selected: _layout == id,
             onSelected: (_) => setState(() => _applyLayout(id)),
           ),
@@ -901,9 +915,30 @@ class _CollagePageState extends State<CollagePage> {
   }
 
   Widget _qualityRow() => Wrap(spacing: 6, children: [
-        ChoiceChip(label: const Text('1080p'), selected: _hd, onSelected: (_) => setState(() => _hd = true)),
         ChoiceChip(label: const Text('720p'), selected: !_hd, onSelected: (_) => setState(() => _hd = false)),
+        ChoiceChip(label: const Text(hasPro ? '1080p (Pro)' : '1080p'), selected: _hd,
+            onSelected: (_) => setState(() => _hd = true)),
+        FutureBuilder<bool>(
+          future: Pro.isFree(),
+          builder: (_, snap) => snap.data == true
+              ? const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('Free collages carry a small Videl mark in the corner. Videl Pro removes it.',
+                      style: TextStyle(color: VidelColors.textSecondary, fontSize: 12)),
+                )
+              : const SizedBox.shrink(),
+        ),
       ]);
+
+  /// The Videl mark as a file ffmpeg can read (copied from the app's assets once).
+  Future<String> _markFile() async {
+    final f = File(p.join(Directory.systemTemp.path, 'videl_collage_mark.png'));
+    if (!f.existsSync()) {
+      final data = await rootBundle.load('assets/collage_mark.png');
+      await f.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    }
+    return f.path;
+  }
 
   Widget _runBar() {
     return SafeArea(

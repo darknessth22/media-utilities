@@ -906,6 +906,7 @@ _TUTORIAL_DATA_EN = [
             "Renewing early adds the new time on top of what is left.",
             "A free batch in Convert, Image Editor, Batch Watermark or Metadata Scrubber takes up to 10 files and counts as one run. The chip at the top shows the runs left today.",
             "Folder Rules, 16-bit TIFF frames and the Best and Portrait background models are Pro only.",
+            "Collage is free at 720p with up to 4 photos and videos and a small Videl mark. Pro adds 1080p, any number of items and the 3 × 3 layout, without the mark.",
         ],
     },
 ]
@@ -1796,6 +1797,7 @@ _TUTORIAL_DATA_AR = [
             "التجديد المبكر يضيف المدة الجديدة فوق المتبقي.",
             "الدفعة المجانية في تحويل الوسائط أو محرر الصور أو العلامة المائية الجماعية أو إزالة البيانات الوصفية تصل إلى 10 ملفات وتُحسب تشغيلًا واحدًا. تعرض الشارة في الأعلى التشغيلات المتبقية اليوم.",
             "قواعد المجلدات وإطارات TIFF بعمق 16 بت ونموذجا الخلفية «الأفضل» و«بورتريه» متاحة في Pro فقط.",
+            "مجمّع الصور مجاني بدقة 720p وحتى 4 صور وفيديوهات مع علامة Videl صغيرة. يضيف Pro دقة 1080p وأي عدد من العناصر وتخطيط 3 × 3، بلا علامة.",
         ],
     },
 ]

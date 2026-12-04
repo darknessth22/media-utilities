@@ -42,7 +42,8 @@ from core import collage
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
 from core.i18n import tr
-from gui.worker import Worker
+from core.edition import free_user, pro_mark
+from gui.worker import Worker, pro_error_handled
 from utils.process_registry import cancel_job
 
 _SHAPES = [("9:16", "collage_shape_916"), ("1:1", "collage_shape_11"),
@@ -539,7 +540,7 @@ class CollageSection(QWidget):
         grid.setSpacing(6)
         self._layout_btns = {}
         for n, (layout_id, key) in enumerate(_LAYOUT_KEYS):
-            btn = QPushButton(tr(key))
+            btn = QPushButton(self._layout_label(layout_id, key))
             btn.setObjectName("BrowseBtn")
             btn.clicked.connect(lambda _c=False, lid=layout_id: self.apply_layout(lid))
             grid.addWidget(btn, n // 2, n % 2)
@@ -639,11 +640,13 @@ class CollageSection(QWidget):
         row.addWidget(self._lbl_quality)
         row.addStretch()
         self._quality_combo = QComboBox()
-        self._quality_combo.addItems(["1080p", "720p"])
+        self._quality_combo.addItems(["720p", pro_mark("1080p")])
         row.addWidget(self._quality_combo)
         lay.addLayout(row)
         self._hint_export = _hint("")
         lay.addWidget(self._hint_export)
+        self._hint_mark = _hint(tr("hint_collage_free_mark"))
+        lay.addWidget(self._hint_mark)
         self._progress = QProgressBar()
         self._progress.setObjectName("TaskProgressBar")
         self._progress.setRange(0, 100)
@@ -651,6 +654,10 @@ class CollageSection(QWidget):
         lay.addWidget(self._progress)
         self._refresh_export()
         return card
+
+    @staticmethod
+    def _layout_label(layout_id: str, key: str) -> str:
+        return pro_mark(tr(key)) if layout_id == "3x3" else tr(key)
 
     # ── Canvas ────────────────────────────────────────────────────────────────
 
@@ -979,6 +986,7 @@ class CollageSection(QWidget):
         self._seconds_spin.setEnabled(not self._longest_check.isChecked())
         self._hint_export.setText(tr("hint_collage_photos_only") if still else "")
         self._hint_export.setVisible(still)
+        self._hint_mark.setVisible(free_user())  # Pro may have started since
         self._view.viewport().update()  # the empty-canvas hint comes and goes
 
     def trigger_primary_action(self) -> None:
@@ -1016,19 +1024,20 @@ class CollageSection(QWidget):
                              is_video=i.info["is_video"], duration=i.info["duration"],
                              has_audio=i.info["has_audio"]) for i in items]
         opts = {
-            "scale": 1.0 if self._quality_combo.currentIndex() == 0 else 2 / 3,
+            "scale": 2 / 3 if self._quality_combo.currentIndex() == 0 else 1.0,
             "duration": None if self._longest_check.isChecked() else self._seconds_spin.value(),
             "loop": self._loop_check.isChecked(),
             "audio": sound,
         }
         canvas = collage.CANVASES[self._shape]
         bg = self.background.name()
+        layout = self._layout
         self._job_id = str(uuid.uuid4())
         self._dest = dest
         job_id = self._job_id
 
         def run():
-            collage.render(jobs, canvas, bg, dest, job_id=job_id,
+            collage.render(jobs, canvas, bg, dest, job_id=job_id, layout=layout,
                            progress_cb=lambda f: worker.signals.progress.emit(int(f * 100), 100, ""),
                            **opts)
             return dest
@@ -1056,6 +1065,12 @@ class CollageSection(QWidget):
     def _on_error(self, err: tuple) -> None:
         self._set_busy(False)
         self._worker = None
+        try:
+            os.unlink(self._dest)  # nothing usable was written
+        except OSError:
+            pass
+        if pro_error_handled(self, err):  # 1080p, 3x3 or many items without Pro
+            return
         self.status_message.emit(f"Error: {err[1]}", True)
 
     # ── Language ──────────────────────────────────────────────────────────────
@@ -1076,8 +1091,8 @@ class CollageSection(QWidget):
         self._lbl_bg.setText(tr("lbl_collage_background"))
         self._bg_btn.setToolTip(tr("btn_collage_color"))
         self._hdr_layout.setText(tr("hdr_collage_layout"))
-        for btn, key in self._layout_btns.values():
-            btn.setText(tr(key))
+        for layout_id, (btn, key) in self._layout_btns.items():
+            btn.setText(self._layout_label(layout_id, key))
         self._lbl_gap.setText(tr("lbl_collage_gap"))
         self._hint_layout.setText(tr("hint_collage_layout"))
         self._hdr_sel.setText(tr("hdr_collage_selected"))
@@ -1093,5 +1108,6 @@ class CollageSection(QWidget):
         self._loop_check.setText(tr("chk_collage_loop"))
         self._lbl_sound.setText(tr("lbl_collage_sound"))
         self._lbl_quality.setText(tr("lbl_collage_quality"))
+        self._hint_mark.setText(tr("hint_collage_free_mark"))
         self._play_btn.setText(tr("btn_pause" if self._play_btn.isChecked() else "btn_play"))
         self._refresh_export()

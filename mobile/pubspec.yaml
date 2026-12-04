@@ -58,5 +58,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/videl_icon.png
+    - assets/collage_mark.png
     - assets/videl_logo.png
     - assets/changelog.json

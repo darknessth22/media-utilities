@@ -64,4 +64,12 @@ void main() {
     expect(args[4], 'color=c=0x000000:s=720x1280:r=30');
     expect(args[args.indexOf('-filter_complex') + 1], endsWith('[o1]null[v]'));
   });
+
+  test('a free collage gets the Videl mark, bottom right, above everything', () {
+    final args = buildCollageArgs([video('/a.mp4')], canvas, '000000', '/out.mp4', mark: '/mark.png');
+    final graph = args[args.indexOf('-filter_complex') + 1];
+    expect(args, containsAllInOrder(['-i', '/a.mp4', '-loop', '1', '-framerate', '30', '-i', '/mark.png']));
+    expect(graph, contains('[2:v]scale=238:-1,format=rgba,colorchannelmixer=aa=0.85[mk]'));
+    expect(graph, contains('[o1][mk]overlay=W-w-32:H-h-32[om];[om]format=yuv420p[v]'));
+  });
 }

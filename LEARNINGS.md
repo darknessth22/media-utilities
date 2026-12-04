@@ -87,6 +87,8 @@ The user preference behind several of these: **enrich the feature that was named
 
 ## Tests
 
+- **A test that calls a Pro-gated core function depends on this PC's license** unless it patches `core.edition.pro_gate` and `free_user` (see `_as_pro` in `tests/unit/test_collage.py`): the collage tests passed here only because this machine has an active license. The real gates are tested in `videl_pro/tests/test_license.py`.
+
 - Run `python -m pytest tests`. A bare `pytest` collects the bundled `runtime/`.
 - Tests that build a `MainWindow` must **close** it in teardown, or pytest hangs at exit.
 - They must also pass settings with `tutorial_seen=True`. A fresh config queues the first-run welcome, a modal `exec()`, 400 ms later; if that fires mid-test nothing clicks it and the whole run hangs silently (it did at ~27%, depending on timing). Add `-o faulthandler_timeout=60` to find a hang: it prints the stuck stack.

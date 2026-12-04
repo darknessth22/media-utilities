@@ -21,6 +21,17 @@ def pro_gate(tool: str, **kw) -> None:
         quota.start_job(tool, **kw)
 
 
+def free_user() -> bool:
+    """True in a build that sells Pro while no license is active: free outputs
+    that carry the Videl mark (the Collage) get it. A build without videl_pro
+    has no mark."""
+    if not HAS_PRO:
+        return False
+    from videl_pro import license
+
+    return not license.is_pro()
+
+
 def pro_mark(label: str) -> str:
     """An option's label with "(Pro)" added in builds that sell Pro."""
     return f"{label} (Pro)" if HAS_PRO else label

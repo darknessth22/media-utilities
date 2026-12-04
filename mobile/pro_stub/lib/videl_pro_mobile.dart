@@ -30,8 +30,13 @@ class Pro {
   static Future<void> init({required String appVersion}) async {}
 
   /// Call before a Pro job; throws [ProRequired] when it is not covered, and
-  /// counts one free run when it is. tool: "batch" (with [files]).
+  /// counts one free run when it is. tool: "job" or "batch" (with [files]),
+  /// or the Collage's "collage" ([files]: items), "collage_hd", "collage_3x3".
   static Future<void> gate(String tool, {int files = 1}) async {}
+
+  /// True when this build sells Pro and no license is active: free outputs
+  /// that carry the Videl mark (the Collage) get it.
+  static Future<bool> isFree() async => false;
 
   /// "Pro: 3 of 5 free runs left today", or null when Pro is active.
   static Future<String?> freeRunsLabel() async => null;
