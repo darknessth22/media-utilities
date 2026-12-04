@@ -519,7 +519,7 @@ class _CollagePageState extends State<CollagePage> {
     final args = buildCollageArgs(
       _items,
       _canvas,
-      (_bg.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0'),
+      [_bg.r, _bg.g, _bg.b].map((c) => (c * 255).round().toRadixString(16).padLeft(2, '0')).join(),
       out,
       scale: _hd ? 1.0 : 2 / 3,
       duration: _longest ? null : _seconds,
