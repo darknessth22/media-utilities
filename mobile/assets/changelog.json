@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.4.1",
+    "date": "2026-12-04",
+    "en": [
+      "The app no longer offers 5.4.0 again after you installed it.",
+      "Collage: all your videos now play together in the preview. Before, only one played at a time.",
+      "Collage: choose One after another to play the videos in turn, each with its own sound.",
+      "Collage: the full-screen button gives the canvas the whole screen. With nothing selected, pinch to zoom and drag to move around; double-tap empty space to fit it again."
+    ]
+  },
+  {
     "version": "5.4.0",
     "date": "2026-12-04",
     "en": [
