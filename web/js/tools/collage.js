@@ -54,19 +54,24 @@ const even = (v) => Math.max(2, Math.round(v / 2) * 2);
 
 /** FFmpeg arguments for the collage, the same graph as the desktop app's
  *  build_command. items: [{ name, isVideo, duration, hasAudio, cx, cy, w, h, angle, crop }]. */
-export function buildArgs(items, canvas, background, output, { scale = 1, duration = null, loop = false, audio = "none", mark = null } = {}) {
+export function buildArgs(items, canvas, background, output, { scale = 1, duration = null, loop = false, audio = "none", mark = null, sequence = false } = {}) {
   const still = /\.(png|jpe?g)$/i.test(output);
   const width = even(canvas[0] * scale), height = even(canvas[1] * scale);
-  if (duration == null) duration = Math.max(0, ...items.filter((i) => i.isVideo).map((i) => i.duration)) || 5;
+  // sequence: the videos play one after another in list order, each on its first
+  // frame until its turn and its last frame after, with its sound in its turn.
+  const starts = {};
+  let total = 0;
+  items.forEach((i, k) => { if (i.isVideo) { starts[k + 1] = sequence ? total : 0; total += i.duration; } });
+  if (duration == null) duration = (sequence ? total : Math.max(0, ...items.filter((i) => i.isVideo).map((i) => i.duration))) || 5;
   const args = ["-f", "lavfi", "-i", `color=c=0x${background.replace("#", "")}:s=${width}x${height}:r=${FPS}`];
   const filters = [];
   let last = "0:v";
   items.forEach((item, k) => {
     const n = k + 1;
-    if (item.isVideo) args.push(...(loop ? ["-stream_loop", "-1"] : []), "-i", item.name);
+    if (item.isVideo) args.push(...(loop && !sequence ? ["-stream_loop", "-1"] : []), "-i", item.name);
     else args.push(...(still ? [] : ["-loop", "1", "-framerate", String(FPS)]), "-i", item.name);
     const w = even(item.w * scale), hh = even(item.h * scale);
-    const chain = [];
+    const chain = starts[n] ? [`tpad=start_duration=${starts[n].toFixed(3)}:start_mode=clone`] : [];
     const [x, y, cw, ch] = item.crop;
     if (x || y || cw < 1 || ch < 1) chain.push(`crop=iw*${cw.toFixed(6)}:ih*${ch.toFixed(6)}:iw*${x.toFixed(6)}:ih*${y.toFixed(6)}`);
     chain.push(`scale=${w}:${hh}`, "setsar=1");
@@ -97,10 +102,16 @@ export function buildArgs(items, canvas, background, output, { scale = 1, durati
     if (audio === "mix") sound = items.map((i, k) => (i.isVideo && i.hasAudio ? k + 1 : 0)).filter(Boolean);
     else if (Number.isInteger(audio) && items[audio]?.hasAudio) sound = [audio + 1];
   }
-  if (sound.length > 1) filters.push(`${sound.map((n) => `[${n}:a]`).join("")}amix=inputs=${sound.length}:duration=longest:dropout_transition=0[a]`);
+  const soundGraph = sound.length > 1 || (sequence && sound.length > 0);
+  if (sequence && sound.length) {
+    // Each sound waits for its video's turn; they never overlap, so no normalising.
+    for (const n of sound) filters.push(`[${n}:a]adelay=${Math.round(starts[n] * 1000)}:all=1[d${n}]`);
+    const ins = sound.map((n) => `[d${n}]`).join("");
+    filters.push(sound.length > 1 ? `${ins}amix=inputs=${sound.length}:duration=longest:dropout_transition=0:normalize=0[a]` : `${ins}anull[a]`);
+  } else if (sound.length > 1) filters.push(`${sound.map((n) => `[${n}:a]`).join("")}amix=inputs=${sound.length}:duration=longest:dropout_transition=0[a]`);
   args.push("-filter_complex", filters.join(";"), "-map", "[v]");
   if (still) return [...args, "-frames:v", "1", output];
-  if (sound.length > 1) args.push("-map", "[a]");
+  if (soundGraph) args.push("-map", "[a]");
   else if (sound.length) args.push("-map", `${sound[0]}:a`);
   args.push("-t", duration.toFixed(3), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast",
     "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
@@ -130,7 +141,7 @@ function createEditor() {
   let selected = null;
   let cropping = null;
   let layout = null;          // the layout in force until an item is moved by hand
-  let playing = false, playStart = 0, raf = 0;
+  let playing = false, playStart = 0, raf = 0, playingSequence = false;
   let drag = null;            // { kind: "move" | "resize" | "pan", ... }
   const pointers = new Map(); // touch pinch
 
@@ -491,10 +502,28 @@ function createEditor() {
   });
 
   // Preview playback: every video plays in its box, as the export will: all start
-  // together, shorter ones loop or hold their last frame, and only the chosen sound plays.
+  // together (shorter ones loop or hold their last frame) or one after another,
+  // and only the chosen sound plays.
   const videos = () => items.filter((i) => i.isVideo);
+  const sequence = () => values.order === "sequence";
   const length = () => (values.length === "longest" || !values.length
-    ? Math.max(0, ...videos().map((v) => v.duration)) || 5 : Number(values.length));
+    ? (sequence() ? videos().reduce((a, v) => a + v.duration, 0) : Math.max(0, ...videos().map((v) => v.duration))) || 5
+    : Number(values.length));
+  const started = new Set();
+  function startDue() {   // each video starts when its turn comes, once per round
+    const now = (performance.now() - playStart) / 1000;
+    let start = 0;
+    for (const it of videos()) {
+      if (start <= now && !started.has(it)) { started.add(it); it.src.play().catch(() => {}); }
+      if (sequence()) start += it.duration;
+    }
+  }
+  function restart() {
+    started.clear();
+    playStart = performance.now();
+    for (const it of videos()) { it.src.pause(); it.src.currentTime = 0; }
+    startDue();
+  }
   function soundOf(it) {
     if (values.sound === "mix") return true;
     if (values.sound === "first") return it === videos()[0];
@@ -503,20 +532,16 @@ function createEditor() {
   function play() {
     if (!videos().length) return;
     for (const it of videos()) {
-      it.src.currentTime = 0;
-      it.src.loop = values.loop === "yes";
+      it.src.loop = values.loop === "yes" && !sequence();
       it.src.muted = !soundOf(it);
-      it.src.play().catch(() => {});
     }
     playing = true;
-    playStart = performance.now();
     playBtn.textContent = "Pause";
+    restart();
     const tick = () => {
       if (!playing) return;
-      if ((performance.now() - playStart) / 1000 >= length()) {
-        playStart = performance.now();
-        for (const it of videos()) { it.src.currentTime = 0; it.src.play().catch(() => {}); }
-      }
+      if ((performance.now() - playStart) / 1000 >= length()) restart();
+      else startDue();
       draw();
       raf = requestAnimationFrame(tick);
     };
@@ -547,7 +572,9 @@ function createEditor() {
         resize();
       }
       if (layout) applyLayout(layout);
-      if (playing) for (const it of videos()) { it.src.loop = values.loop === "yes"; it.src.muted = !soundOf(it); }
+      if (playing && (v.order === "sequence") !== playingSequence) pause();   // the turns changed: start again with Play
+      if (playing) for (const it of videos()) { it.src.loop = values.loop === "yes" && !sequence(); it.src.muted = !soundOf(it); }
+      playingSequence = v.order === "sequence";
       draw();
     },
     snapshot: () => items.map((it) => ({ ...it, crop: crop(it) })),
@@ -576,10 +603,12 @@ export const collageTool = {
     { key: "background", type: "color", label: "Background", value: "#000000" },
     { key: "gap", type: "range", label: "Gap between cells", value: 12, min: 0, max: 120, step: 1, unit: "px" },
     { key: "length", type: "seg", label: "Length", value: "longest",
-      options: [["longest", "Longest video"]], custom: { value: "10", min: 1, max: 300, unit: "s" },
+      options: [["longest", "As long as the videos"]], custom: { value: "10", min: 1, max: 300, unit: "s" },
       hint: "Photos only? The collage is saved as a PNG image instead." },
+    { key: "order", type: "seg", label: "Videos", value: "together", options: [["together", "Play together"], ["sequence", "One after another"]],
+      hint: "One after another: each video plays once in its turn, with its own sound." },
     { key: "loop", type: "seg", label: "Shorter videos", value: "yes", options: [["yes", "Loop"], ["no", "Hold the last frame"]] },
-    { key: "sound", type: "seg", label: "Sound", value: "mix", options: [["mix", "Mix all videos"], ["first", "First video only"], ["none", "No sound"]] },
+    { key: "sound", type: "seg", label: "Sound", value: "mix", options: [["mix", "All videos"], ["first", "First video only"], ["none", "No sound"]] },
     { key: "quality", type: "seg", label: "Quality", value: "720", options: [["720", "720p"], ["1080", "1080p (Pro)"]],
       hint: "Free collages are 720p with up to 4 photos and videos, and carry a small Videl mark in the corner. Videl Pro adds 1080p, any number of items and the 3 × 3 layout, without the mark." },
   ],
@@ -615,6 +644,7 @@ export const collageTool = {
       scale: values.quality === "1080" ? 1 : 2 / 3,
       duration: values.length === "longest" ? null : Number(values.length),
       loop: values.loop === "yes",
+      sequence: values.order === "sequence",
     };
     const blob = await runFFmpeg({
       inputs, extraFiles,
@@ -626,7 +656,8 @@ export const collageTool = {
         return buildArgs(jobs, meta.canvas, values.background, output, { ...opts, audio, mark: extraFiles.length ? "mark.png" : null });
       },
       output, type: still ? "image/png" : "video/mp4",
-      duration: still ? 0 : opts.duration ?? (Math.max(0, ...jobs.filter((j) => j.isVideo).map((j) => j.duration)) || 5),
+      duration: still ? 0 : opts.duration ?? ((opts.sequence ? jobs.reduce((a, j) => a + (j.isVideo ? j.duration : 0), 0)
+        : Math.max(0, ...jobs.filter((j) => j.isVideo).map((j) => j.duration))) || 5),
       onProgress: progress, onStatus: status,
     });
     const d = new Date(), two = (n) => String(n).padStart(2, "0");   // local time, as the desktop names it
