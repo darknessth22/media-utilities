@@ -576,6 +576,8 @@ export function renderWorkspace(main, tool, initialFiles = []) {
     const issue = problem();
     if (issue) { setStatus(issue, "", true); return; }
     const batch = tool.batch && state.files.length > 1;
+    // Pro-only settings first, so a refused job never uses one of the free jobs.
+    if (tool.proCheck && !(await tool.proCheck({ values, files: state.files, editor: collage }))) return;
     if (!(await allowJob(batch ? state.files.length : 1))) { refreshBatchLine(); return; }
     state.busy = true;
     clearResults();

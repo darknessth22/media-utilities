@@ -106,7 +106,7 @@ The user preference behind several of these: **enrich the feature that was named
 - `wrangler pages project create` now deploys to **Workers static assets** and writes a `wrangler.jsonc` named after the folder. Rename it to the real project (`videl-web`), or the next `wrangler deploy` creates a second site.
 
 - **An SVG icon file needs `xmlns="http://www.w3.org/2000/svg"`** to show on the site (the icons are CSS masks loaded by URL). Qt on the desktop draws it without, so icons copied from `assets/icons/` may need it added.
-- **Collage (web)**: `runFFmpeg` takes `args` as a function of FFmpeg's reading of the inputs (it runs `-i` on every input first), because the browser can't tell whether a video has sound and mapping a missing audio stream fails. Photos go to FFmpeg as upright PNGs drawn from `createImageBitmap`, which applies the EXIF turn that FFmpeg ignores. The editor (`js/tools/collage.js`) lives for the whole page, so files keep their place and crop when more are added.
+- **Collage (web)**: `runFFmpeg` takes `args` as a function of FFmpeg's reading of the inputs (it runs `-i` on every input first), because the browser can't tell whether a video has sound and mapping a missing audio stream fails. Photos go to FFmpeg as upright PNGs drawn from `createImageBitmap`, which applies the EXIF turn that FFmpeg ignores. The editor (`js/tools/collage.js`) lives for the whole page, so files keep their place and crop when more are added. Its Pro-only settings (1080p, more than 4 items, 3x3) are checked by `tool.proCheck`, which the workspace runs before `allowJob`, so a refused export never uses a free job; free exports get `assets/collage-mark.png`.
 
 ## Background remover (web)
 

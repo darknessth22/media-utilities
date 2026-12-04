@@ -113,8 +113,8 @@ export function signIn(why = "") {
   });
 }
 
-/** "Get Pro" sheet for a refused job. */
-function limitSheet(message) {
+/** "Get Pro" sheet for a refused job or a Pro-only setting. */
+export function limitSheet(message) {
   const dlg = h("dialog", { class: "acct-sheet", "aria-labelledby": "lim-h" },
     h("h2", { id: "lim-h" }, "Videl Pro"),
     h("p", {}, message),
@@ -142,6 +142,13 @@ export async function allowJob(files) {
     limitSheet(e.message);
     return false;
   }
+}
+
+/** True when Pro is active on this browser's account (asks the server each time).
+ *  ponytail: false when the server can't be reached, so a Pro user offline gets the
+ *  free version's limits and mark until it answers again. */
+export async function isPro() {
+  try { return !!(await call("/use")).pro; } catch { return false; }
 }
 
 /**

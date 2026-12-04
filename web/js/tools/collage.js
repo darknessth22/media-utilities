@@ -6,12 +6,16 @@
 // and reshaping keep the part the user chose). The list order is the layer order.
 import { runFFmpeg } from "../engines.js";
 import { h } from "../ui.js";
+import { isPro, limitSheet } from "../account.js";
 
 export const CANVASES = {
   "9:16": [1080, 1920], "1:1": [1080, 1080], "4:5": [1080, 1350],
   "3:4": [1080, 1440], "1.91:1": [1080, 566], "16:9": [1920, 1080],
 };
-const LAYOUTS = [["2h", "Side by side"], ["2v", "Stacked"], ["2x2", "2 × 2"], ["3x3", "3 × 3"], ["1+2", "1 big + 2 small"]];
+const LAYOUTS = [["2h", "Side by side"], ["2v", "Stacked"], ["2x2", "2 × 2"], ["3x3", "3 × 3 (Pro)"], ["1+2", "1 big + 2 small"]];
+// Free collages (business/free-vs-pro.md): 720p, up to 4 items, no 3x3, and the
+// Videl mark. Videl Pro lifts all four.
+const FREE_ITEMS = 4;
 const FPS = 30;
 const ACCENT = "#3B82F6";
 
@@ -50,7 +54,7 @@ const even = (v) => Math.max(2, Math.round(v / 2) * 2);
 
 /** FFmpeg arguments for the collage, the same graph as the desktop app's
  *  build_command. items: [{ name, isVideo, duration, hasAudio, cx, cy, w, h, angle, crop }]. */
-export function buildArgs(items, canvas, background, output, { scale = 1, duration = null, loop = false, audio = "none" } = {}) {
+export function buildArgs(items, canvas, background, output, { scale = 1, duration = null, loop = false, audio = "none", mark = null } = {}) {
   const still = /\.(png|jpe?g)$/i.test(output);
   const width = even(canvas[0] * scale), height = even(canvas[1] * scale);
   if (duration == null) duration = Math.max(0, ...items.filter((i) => i.isVideo).map((i) => i.duration)) || 5;
@@ -78,6 +82,14 @@ export function buildArgs(items, canvas, background, output, { scale = 1, durati
     filters.push(`[${last}][p${n}]overlay=${Math.round(item.cx * scale - bw / 2)}:${Math.round(item.cy * scale - bh / 2)}[o${n}]`);
     last = `o${n}`;
   });
+  if (mark) {
+    // The Videl mark on a free collage: small, bottom right, above everything.
+    const n = items.length + 1, side = Math.min(width, height);
+    args.push(...(still ? [] : ["-loop", "1", "-framerate", String(FPS)]), "-i", mark);
+    filters.push(`[${n}:v]scale=${even(side * 0.22)}:-1,format=rgba,colorchannelmixer=aa=0.85[mk]`);
+    filters.push(`[${last}][mk]overlay=W-w-${Math.round(side * 0.03)}:H-h-${Math.round(side * 0.03)}[om]`);
+    last = "om";
+  }
   filters.push(still ? `[${last}]null[v]` : `[${last}]format=yuv420p[v]`);
 
   let sound = [];
@@ -539,6 +551,7 @@ function createEditor() {
       draw();
     },
     snapshot: () => items.map((it) => ({ ...it, crop: crop(it) })),
+    layout: () => layout,
     canvas: () => size(),
     destroy() { stop(); ro.disconnect(); for (const it of items) dispose(it); items = []; },
   };
@@ -567,9 +580,19 @@ export const collageTool = {
       hint: "Photos only? The collage is saved as a PNG image instead." },
     { key: "loop", type: "seg", label: "Shorter videos", value: "yes", options: [["yes", "Loop"], ["no", "Hold the last frame"]] },
     { key: "sound", type: "seg", label: "Sound", value: "mix", options: [["mix", "Mix all videos"], ["first", "First video only"], ["none", "No sound"]] },
-    { key: "quality", type: "seg", label: "Quality", value: "720", options: [["720", "720p"], ["1080", "1080p"]],
-      hint: "1080p takes about twice as long in the browser." },
+    { key: "quality", type: "seg", label: "Quality", value: "720", options: [["720", "720p"], ["1080", "1080p (Pro)"]],
+      hint: "Free collages are 720p with up to 4 photos and videos, and carry a small Videl mark in the corner. Videl Pro adds 1080p, any number of items and the 3 × 3 layout, without the mark." },
   ],
+  /** Pro-only settings, checked before the job is counted. */
+  async proCheck({ values, files, editor }) {
+    const wants = values.quality === "1080" ? "1080p collages are part of Videl Pro. Choose 720p, or get Pro."
+      : editor?.layout() === "3x3" ? "The 3 × 3 layout is part of Videl Pro. Pick another layout, or get Pro."
+      : files.length > FREE_ITEMS ? `A free collage takes up to ${FREE_ITEMS} photos and videos. Remove some, or get Pro for any number.`
+      : null;
+    if (!wants || (await isPro())) return true;
+    limitSheet(wants);
+    return false;
+  },
   async run({ values, meta, progress, status }) {
     const items = meta.collage;
     if (!items?.length) throw new Error("Add at least one photo or video first.");
@@ -582,19 +605,25 @@ export const collageTool = {
       jobs.push({ ...it, name });
     }
     const output = still ? "collage.png" : "collage.mp4";
+    // Free collages carry the Videl mark (web/assets/collage-mark.png).
+    const extraFiles = [];
+    if (!(await isPro())) {
+      const res = await fetch(new URL("../../assets/collage-mark.png", import.meta.url));
+      if (res.ok) extraFiles.push({ name: "mark.png", data: new Uint8Array(await res.arrayBuffer()) });
+    }
     const opts = {
       scale: values.quality === "1080" ? 1 : 2 / 3,
       duration: values.length === "longest" ? null : Number(values.length),
       loop: values.loop === "yes",
     };
     const blob = await runFFmpeg({
-      inputs,
+      inputs, extraFiles,
       // Which videos have sound comes from FFmpeg's own reading of the inputs.
       args: (probe) => {
         for (const [k, j] of jobs.entries()) j.hasAudio = j.isVideo && new RegExp(`Stream #${k}:\\d+.*: Audio:`).test(probe);
         const firstWithSound = jobs.findIndex((j) => j.hasAudio);
         const audio = values.sound === "mix" ? "mix" : values.sound === "first" && firstWithSound >= 0 ? firstWithSound : "none";
-        return buildArgs(jobs, meta.canvas, values.background, output, { ...opts, audio });
+        return buildArgs(jobs, meta.canvas, values.background, output, { ...opts, audio, mark: extraFiles.length ? "mark.png" : null });
       },
       output, type: still ? "image/png" : "video/mp4",
       duration: still ? 0 : opts.duration ?? (Math.max(0, ...jobs.filter((j) => j.isVideo).map((j) => j.duration)) || 5),
