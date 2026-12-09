@@ -15,7 +15,7 @@ _TUTORIAL_DATA_EN = [
         "title": "Media Download",
         "description": (
             "Download videos, audio, or playlist items from YouTube, TikTok, Instagram, "
-            "Facebook, Twitter, LinkedIn, Spotify, and more."
+            "Facebook, Twitter, LinkedIn, Pinterest, Spotify, and more."
         ),
         "steps": [
             "Paste a URL into the source field. Ctrl+V works anywhere on the window.",
@@ -27,6 +27,7 @@ _TUTORIAL_DATA_EN = [
         "tips": [
             "Spotify links auto-match to YouTube — no API key needed.",
             "Instagram and TikTok need a cookies file. Set it up in Settings → Cookies.",
+            "A Pinterest pin downloads its video; a pin that is only a picture is saved as the full-size image.",
             "Settings → Downloads sets the file name ({title}, {channel}, {date}, {id}) and can skip YouTube sponsor segments.",
             "Save your settings as a Preset to reuse them in one click.",
         ],
@@ -918,7 +919,7 @@ _TUTORIAL_DATA_AR = [
         "title": "تحميل الوسائط",
         "description": (
             "تحميل الفيديو والصوت وعناصر قوائم التشغيل من يوتيوب وتيك توك وإنستغرام "
-            "وفيسبوك وتويتر ولينكد إن وسبوتيفاي وغيرها."
+            "وفيسبوك وتويتر ولينكد إن وبنترست وسبوتيفاي وغيرها."
         ),
         "steps": [
             "الصق رابطاً في حقل المصدر. Ctrl+V يعمل في أي مكان بالنافذة.",
@@ -930,6 +931,7 @@ _TUTORIAL_DATA_AR = [
         "tips": [
             "روابط سبوتيفاي تُطابَق تلقائياً مع يوتيوب — بدون مفاتيح API.",
             "إنستغرام وتيك توك يحتاجان ملف cookies. اضبطه من الإعدادات ← Cookies.",
+            "دبوس بنترست يُنزَّل منه الفيديو؛ والدبوس الذي هو صورة فقط تُحفظ صورته بالحجم الكامل.",
             "من الإعدادات ← التنزيلات تختار اسم الملف ({title} و{channel} و{date} و{id}) ويمكنك تخطّي مقاطع الرعاة في يوتيوب.",
             "احفظ إعداداتك كقالب لاستخدامها بنقرة واحدة.",
         ],

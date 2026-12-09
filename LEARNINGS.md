@@ -170,6 +170,7 @@ The user preference behind several of these: **enrich the feature that was named
 
 ## Platform & integrations
 
+- **A Pinterest pin that is only a picture has no formats**: yt-dlp raises "No video formats found" but lists the picture's sizes as thumbnails. The desktop (`_save_pin_image`) and the phone (`videl_dl._save_image`) retry with `ignore_no_formats_error`, `skip_download` and `writethumbnail`, which saves the largest one under the usual file name. On the phone the audio half of "Best video" returns "" for such a link, so only the picture is kept.
 - **Extension: one button per spot, not per `<video>`.** Reels and shorts players (Facebook, Instagram, TikTok) keep the previous and next clips as extra `<video>`s stacked under the one playing, so a button per element showed up to four on one clip. `content.js` now skips hidden or transparent videos (`checkVisibility`) and, of videos overlapping by more than half, shows only one: the playing one, else the largest.
 
 - Windows Search over ADO (`Search.CollatorDSO`) has no parameter binding (escape terms inline) and no `COUNT(*)`. It covers only indexed drives, usually just C:.

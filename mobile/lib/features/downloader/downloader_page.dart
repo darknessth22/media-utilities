@@ -36,6 +36,7 @@ class _DownloaderPageState extends State<DownloaderPage>
   // Songs of a Spotify link (videl_dl.spotify_tracks): each one is found on
   // YouTube and saved as a tagged MP3, like the desktop app does.
   List<Map<String, dynamic>> _spotify = [];
+  bool _image = false; // a link with a picture and no video (a Pinterest picture pin)
   String _songLabel = ''; // "Song 2 of 12" while a Spotify list downloads
 
   // Time range
@@ -181,6 +182,7 @@ class _DownloaderPageState extends State<DownloaderPage>
       _status = 'Fetching formats...';
       _formats = [];
       _spotify = [];
+      _image = false;
       _useRange = false;
       _previewCtrl?.dispose();
       _previewCtrl = null;
@@ -197,7 +199,10 @@ class _DownloaderPageState extends State<DownloaderPage>
         _formats = List<Map<String, dynamic>>.from(
             (res['formats'] as List).map((e) => Map<String, dynamic>.from(e)));
         _spotify = _songsFrom(res);
-        _status = _spotify.isEmpty
+        _image = res['image'] == true;
+        _status = _image
+            ? 'This is a picture. Tap Save picture to keep it full size.'
+            : _spotify.isEmpty
             ? 'Pick a format to download'
             : '${_spotify.length} song${_spotify.length == 1 ? '' : 's'} from Spotify. Tap Best MP3 to save ${_spotify.length == 1 ? 'it' : 'them'}.';
       });
@@ -346,6 +351,8 @@ class _DownloaderPageState extends State<DownloaderPage>
   void _download(Map<String, dynamic>? f) {
     if (_isSpotify(_urlCtrl.text)) {
       _downloadSpotify();
+    } else if (_image) {
+      _downloadVideo(null); // videl_dl.download saves the picture
     } else if (_filter == _Filter.audio) {
       _downloadAudio(f);
     } else {
@@ -575,12 +582,16 @@ class _DownloaderPageState extends State<DownloaderPage>
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _download(null),
                       icon: Icon(
-                          _filter == _Filter.audio
+                          _image
+                              ? Icons.image_rounded
+                              : _filter == _Filter.audio
                               ? Icons.music_note_rounded
                               : Icons.flash_on_rounded,
                           size: 18,
                           color: VidelColors.accent),
-                      label: Text(_filter == _Filter.audio
+                      label: Text(_image
+                          ? 'Save picture'
+                          : _filter == _Filter.audio
                           ? 'Best MP3'
                           : 'Best video'),
                     ),
@@ -746,7 +757,7 @@ class _DownloaderPageState extends State<DownloaderPage>
                   ],
 
                   // Preview card (not for Spotify: there is nothing to stream until a song is found)
-                  if (_title.isNotEmpty && _spotify.isEmpty) ...[
+                  if (_title.isNotEmpty && _spotify.isEmpty && !_image) ...[
                     const SizedBox(height: 10),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),

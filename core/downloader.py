@@ -45,6 +45,7 @@ _ALLOWED_PLATFORMS: dict[str, list[str]] = {
     "linkedin":  ["linkedin.com"],
     "spotify":   ["spotify.com", "open.spotify.com"],
     "twitch":    ["twitch.tv", "clips.twitch.tv"],
+    "pinterest": ["pinterest.", "pin.it"],  # every country domain, and the share links
 }
 
 
@@ -100,8 +101,9 @@ def download_name(template: str, platform: str = "", fields: dict | None = None)
     if real:
         t = t.replace("%", "%%")  # a literal % would start a yt-dlp field
     # Each video needs its own name, or yt-dlp finds the earlier file and
-    # skips the download. Instagram titles repeat, so it always gets the id.
-    if "{id}" not in t and ("{title}" not in t or platform == "instagram"):
+    # skips the download. Instagram and Pinterest titles repeat (or are empty),
+    # so they always get the id.
+    if "{id}" not in t and ("{title}" not in t or platform in ("instagram", "pinterest")):
         t += " [{id}]"
     for key, value in fields.items():
         t = t.replace("{" + key + "}", value)
@@ -1147,11 +1149,32 @@ def download_media(
         return {"success": True, "file_path": downloaded_file, "file_size": final_size,
                 "error_code": None, "warning": sub_warning}
     except Exception as e:
+        if platform == "pinterest" and "no video formats" in str(e).lower():
+            try:
+                path = _save_pin_image(url, ydl_opts)
+                return {"success": True, "file_path": path, "file_size": os.path.getsize(path),
+                        "error_code": None, "warning": None}
+            except Exception as pin_error:
+                e = pin_error
         _log.error("Download error: %s", e)
         return {
             "success": False, "file_path": None, "file_size": None,
             "error_code": _classify_download_error(str(e)), "warning": None,
         }
+
+
+def _save_pin_image(url: str, ydl_opts: dict) -> str:
+    """A picture pin has no video: save its largest image, which yt-dlp lists as
+    the pin's thumbnails, under the same file name a video would get."""
+    opts = {k: v for k, v in ydl_opts.items()
+            if k not in ("format", "postprocessors", "merge_output_format", "download_sections")}
+    opts.update(ignore_no_formats_error=True, skip_download=True, writethumbnail=True)
+    with YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+    path = next((t["filepath"] for t in info.get("thumbnails") or [] if t.get("filepath")), None)
+    if not path or not os.path.exists(path):
+        raise RuntimeError("This pin has no video or picture to save.")
+    return path
 
 
 # ---------------------------------------------------------------------------

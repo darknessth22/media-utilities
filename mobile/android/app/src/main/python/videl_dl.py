@@ -87,9 +87,16 @@ def list_formats(url):
         name, tracks = spotify_tracks(url)
         return json.dumps({"title": name or tracks[0]["name"], "duration": 0, "formats": [], "stream_url": "",
                            "spotify": tracks})
-    opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
+    # ignore_no_formats_error: a Pinterest pin that is only a picture has no
+    # formats; it is reported as "image" and saved by download() below.
+    opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "ignore_no_formats_error": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
+        if not info.get("formats"):
+            if not info.get("thumbnails"):
+                raise ValueError("No video or picture found at this link.")
+            return json.dumps({"title": info.get("title") or "", "duration": 0, "formats": [],
+                               "stream_url": "", "image": True})
         out = []
         for f in info.get("formats", []):
             out.append({
@@ -131,6 +138,19 @@ def list_formats(url):
             "formats": out,
             "stream_url": stream_url,
         })
+
+
+def _save_image(url, opts):
+    """A link with a picture and no video (a Pinterest picture pin): save its
+    largest image, which yt-dlp lists as the thumbnails (as core/downloader.py does)."""
+    opts = {**opts, "ignore_no_formats_error": True, "skip_download": True, "writethumbnail": True}
+    opts.pop("format", None)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+    path = next((t["filepath"] for t in info.get("thumbnails") or [] if t.get("filepath")), None)
+    if not path:
+        raise ValueError("No video or picture found at this link.")
+    return path
 
 
 def download(url, out_dir, fmt, callback):
@@ -178,8 +198,11 @@ def download(url, out_dir, fmt, callback):
         try:
             info = ydl.extract_info(url, download=False)   # picks the format, downloads nothing
         except yt_dlp.utils.DownloadError as e:
-            if fmt.startswith("ba") and "Requested format is not available" in str(e):
+            if fmt.startswith("ba") and ("Requested format is not available" in str(e)
+                                         or "No video formats found" in str(e)):
                 return ""
+            if "No video formats found" in str(e):   # a picture pin: save the picture
+                return _save_image(url, opts)
             raise
         if info.get("_type") == "playlist":   # a "ytsearch1:" query (Spotify songs) wraps its one match
             entries = [e for e in info.get("entries") or [] if e]

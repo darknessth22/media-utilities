@@ -35,7 +35,7 @@ All builds are on the [Releases](https://github.com/darknessth22/media-utilities
 ### Desktop app (Windows and Linux)
 
 **Download**
-- Media Download: videos, audio and whole playlists from YouTube, TikTok, Instagram, X (Twitter), Facebook, Twitch, LinkedIn and 1000+ other sites, with quality and time-range choices
+- Media Download: videos, audio and whole playlists from YouTube, TikTok, Instagram, X (Twitter), Facebook, Twitch, LinkedIn, Pinterest (videos and pictures) and 1000+ other sites, with quality and time-range choices
 - Download settings: your own file names ({title}, {channel}, {date}, {id}) and, for YouTube, cutting out sponsor segments with SponsorBlock (off by default)
 - Spotify links (track, album or playlist): each song is found on YouTube and saved as an MP3 with title, artist, album and cover art
 

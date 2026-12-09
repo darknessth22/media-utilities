@@ -30,3 +30,12 @@ def test_no_folders_or_invalid_characters():
 
 def test_preview_uses_sample_values():
     assert download_name("{channel}", fields={"channel": "Videl", "id": "x"}) == "Videl [x]"
+
+
+def test_pinterest_links_are_supported_and_named_with_the_id():
+    from core.downloader import get_platform
+
+    for url in ("https://www.pinterest.com/pin/142567144449130105/", "https://pin.it/3xAmPle",
+                "https://pinterest.co.uk/pin/1/", "https://ca.pinterest.com/pin/2/"):
+        assert get_platform(url) == "pinterest"
+    assert download_name("{title}", "pinterest").endswith(" [%(id)s]")  # pin titles repeat or are empty

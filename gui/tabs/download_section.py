@@ -53,7 +53,7 @@ _GENERIC_ERROR_MESSAGES: dict[str, str] = {
     "no_video": "No downloadable video found at this URL.",
     "download_failed": "Download failed. Check the URL or your network.",
     "cancelled": "Download cancelled.",
-    "unsupported_platform": "This site is not supported. Supported: YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn, Twitch.",
+    "unsupported_platform": "This site is not supported. Supported: YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn, Twitch, Pinterest.",
     "unsupported_url": "yt-dlp couldn't recognize this link. For Facebook groups, open the specific video or post and copy its direct link (a profile or group page has no single video). Updating yt-dlp in Settings may also help.",
     # Codes emitted by core.downloader._classify_download_error
     "geo_blocked": "This video is not available in your region. Try a VPN or different cookies.",
@@ -768,11 +768,11 @@ class DownloadSection(QScrollArea):
                 "youtube": "YouTube", "facebook": "Facebook",
                 "instagram": "Instagram", "tiktok": "TikTok",
                 "twitter": "Twitter / X", "linkedin": "LinkedIn",
-                "spotify": "Spotify", "twitch": "Twitch",
+                "spotify": "Spotify", "twitch": "Twitch", "pinterest": "Pinterest",
             }
             if platform == "unsupported":
                 self._platform_label.setText(
-                    "⚠ Unsupported site — only YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn, and Twitch are supported."
+                    "⚠ Unsupported site — only YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn, Twitch and Pinterest are supported."
                 )
                 self._platform_label.setStyleSheet("font-size: 12px; color: #F85149;")
             else:
@@ -1225,7 +1225,7 @@ class DownloadSection(QScrollArea):
         platform = get_platform(url)
         if platform == "unsupported":
             self.status_message.emit(
-                "Unsupported site. Supported: YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn.",
+                "Unsupported site. Supported: YouTube, YouTube Music, Spotify, Facebook, Instagram, TikTok, Twitter/X, LinkedIn, Twitch, Pinterest.",
                 True,
             )
             return
