@@ -1,5 +1,12 @@
 [
   {
+    "version": "5.4.2",
+    "date": "2026-12-09",
+    "en": [
+      "The Downloader saves Pinterest pins: a video pin saves the video, and a pin that is only a picture shows Save picture and keeps it at full size."
+    ]
+  },
+  {
     "version": "5.4.1",
     "date": "2026-12-04",
     "en": [
