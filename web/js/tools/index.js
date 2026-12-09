@@ -19,7 +19,7 @@ const downloadTools = [
     group: "download",
     icon: "download",
     name: "Downloader",
-    blurb: "Send a YouTube, Instagram or TikTok link to the free Videl app to save the video or audio.",
+    blurb: "Send a YouTube, Instagram, TikTok or Pinterest link to the free Videl app to save the video, audio or picture.",
     handoff: true,
     text: [
       "Paste a link and press Open in Videl. The Videl desktop app comes to the front with the link filled in: choose video or audio, the quality, and where to save.",

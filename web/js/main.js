@@ -19,7 +19,7 @@ const LIVE_TOOLS = TOOLS.filter((t) => !t.soon);
 
 // Desktop-only features, with the desktop app's own icons and colours.
 const DESKTOP_FEATURES = [
-  { icon: "download", color: "#3B82F6", name: "Downloader", note: "YouTube, Instagram, TikTok, Spotify and more" },
+  { icon: "download", color: "#3B82F6", name: "Downloader", note: "YouTube, Instagram, TikTok, Pinterest, Spotify and more" },
   { icon: "upscaler", color: "#0EA5E9", name: "AI image upscaler", note: "Enlarge photos 2x or 4x with Real-ESRGAN" },
   { icon: "video_upscaler", color: "#6366F1", name: "AI video upscaler", note: "Upscale whole videos on your graphics card" },
   { icon: "vocal_isolator", color: "#A855F7", name: "Vocal isolator", note: "Split vocals from the music" },
@@ -307,7 +307,7 @@ const PHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 
 function renderHandoff(tool) {
   const input = h("input", { type: "url", required: true, autocomplete: "off", "aria-label": "Video link",
-    placeholder: "Paste a link from YouTube, Instagram, TikTok…" });
+    placeholder: "Paste a link from YouTube, Instagram, TikTok, Pinterest…" });
   const status = h("p", { class: "handoff-status", role: "status" });
   async function send(e) {
     e.preventDefault();
