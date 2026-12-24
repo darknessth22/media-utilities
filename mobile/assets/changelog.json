@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.4.4",
+    "date": "2026-12-24",
+    "en": [
+      "Pinterest videos download again. Some pins failed with \"The downloaded file is empty\" whichever button you pressed.",
+      "When a download fails, the error now says why."
+    ]
+  },
+  {
     "version": "5.4.3",
     "date": "2026-12-24",
     "en": [
