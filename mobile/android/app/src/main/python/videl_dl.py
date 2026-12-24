@@ -231,6 +231,24 @@ def _list_formats(url, cookiefile):
 _WHOLE_FILE = "[protocol!*=m3u8][protocol!*=dash]"   # a format sent as one file
 
 
+class _Log:
+    """Keeps yt-dlp quiet but remembers why pieces of a stream failed, so the
+    error the app shows says why ("The downloaded file is empty" alone doesn't)."""
+
+    def __init__(self):
+        self.why = ""
+
+    def debug(self, msg):
+        if "Got error" in msg:
+            self.why = msg.replace("[download] ", "").strip()
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        pass
+
+
 def _save_image(url, opts):
     """A link with a picture and no video (a Pinterest picture pin): save its
     largest image, which yt-dlp lists as the thumbnails (as core/downloader.py does)."""
@@ -272,6 +290,7 @@ def _download(url, out_dir, fmt, callback, cookiefile):
             except Exception:
                 pass
 
+    log = _Log()
     opts = {
         "format": fmt,
         "outtmpl": os.path.join(out_dir, "%(title).150B [%(id)s].%(ext)s"),
@@ -279,8 +298,8 @@ def _download(url, out_dir, fmt, callback, cookiefile):
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "logger": log,
         "concurrent_fragment_downloads": 16,
-        "http_chunk_size": 10485760,
         "retries": 10,
         "fragment_retries": 10,
         "buffersize": 1024 * 64,
@@ -314,15 +333,18 @@ def _download(url, out_dir, fmt, callback, cookiefile):
             # Every piece of a stream sent in pieces (HLS, DASH) came back empty,
             # as when a site refuses the pieces to this connection. Try once more
             # with a format sent as one file; with none, keep this error.
-            if "downloaded file is empty" not in str(e) or _WHOLE_FILE in fmt:
+            if "downloaded file is empty" not in str(e):
                 raise
+            why = f"{e}\nWhy: {log.why or 'no reason given'}"
+            if _WHOLE_FILE in fmt:
+                raise yt_dlp.utils.DownloadError(why) from None
             kind = "ba" if info.get("vcodec") == "none" else "bv*"
             whole = "/".join(alt + _WHOLE_FILE for alt in fmt.split("/")) + "/" + kind + _WHOLE_FILE
             try:
                 path = _download(url, out_dir, whole, callback, cookiefile)
-            except yt_dlp.utils.DownloadError:
-                raise e from None
-            if not path:
-                raise
+            except yt_dlp.utils.DownloadError as e2:
+                raise yt_dlp.utils.DownloadError(f"{why}\nAs one file: {e2}") from None
+            if not path:   # an audio-only choice with no single-file audio
+                raise yt_dlp.utils.DownloadError(why) from None
             return path
         return ydl.prepare_filename(info)
