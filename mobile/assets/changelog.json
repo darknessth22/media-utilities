@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.4.3",
+    "date": "2026-12-24",
+    "en": [
+      "Save Instagram stories: sign in to Instagram from the Downloader menu (or the button shown when a story needs it), then paste a story link. Video and picture stories both work.",
+      "Downloads no longer leave temporary files in your gallery. Only the finished video, song or picture is saved.",
+      "Downloads that failed with \"The downloaded file is empty\", including Pinterest videos, now try again with a version of the video sent as one file."
+    ]
+  },
+  {
     "version": "5.4.2",
     "date": "2026-12-09",
     "en": [
