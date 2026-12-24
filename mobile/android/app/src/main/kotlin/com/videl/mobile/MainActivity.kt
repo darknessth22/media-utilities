@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import android.webkit.CookieManager
 import androidx.core.content.FileProvider
 import java.io.File
 import io.flutter.embedding.android.FlutterActivity
@@ -23,6 +24,24 @@ class MainActivity : FlutterActivity() {
     private val shareCh = "videl/share"
     private var eventSink: EventChannel.EventSink? = null
     private var pendingSharedText: String? = null
+    private var igLoginResult: MethodChannel.Result? = null
+
+    companion object {
+        private const val IG_LOGIN = 7301
+
+        /** Instagram's cookies from the sign-in screen, "name=value; ...", or "". */
+        fun igCookies(): String =
+            CookieManager.getInstance().getCookie("https://www.instagram.com") ?: ""
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == IG_LOGIN) {
+            igLoginResult?.success(resultCode == RESULT_OK)
+            igLoginResult = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,6 +153,17 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodCh)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "ig_signed_in" -> result.success(igCookies().contains("sessionid="))
+                    "ig_sign_in" -> {
+                        igLoginResult?.success(false)
+                        igLoginResult = result
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent(this, InstagramLoginActivity::class.java), IG_LOGIN)
+                    }
+                    "ig_sign_out" -> CookieManager.getInstance().removeAllCookies {
+                        CookieManager.getInstance().flush()
+                        result.success(true)
+                    }
                     // Pro: the license is bound to a hash of this (videl_pro_mobile).
                     "android_id" -> result.success(
                         Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
@@ -163,11 +193,12 @@ class MainActivity : FlutterActivity() {
                     }
                     "ytdlp_formats" -> {
                         val url = call.argument<String>("url") ?: ""
+                        val cookies = igCookies()
                         Thread {
                             try {
                                 val py = Python.getInstance()
                                 val mod = py.getModule("videl_dl")
-                                val res = mod.callAttr("list_formats", url).toString()
+                                val res = mod.callAttr("list_formats", url, cookies).toString()
                                 runOnUiThread { result.success(res) }
                             } catch (t: Throwable) {
                                 runOnUiThread { result.error("PY", t.message, null) }
@@ -178,6 +209,7 @@ class MainActivity : FlutterActivity() {
                         val url = call.argument<String>("url") ?: ""
                         val outDir = call.argument<String>("out_dir") ?: ""
                         val fmt = call.argument<String>("format") ?: "b"
+                        val cookies = igCookies()
                         Thread {
                             try {
                                 val py = Python.getInstance()
@@ -194,7 +226,8 @@ class MainActivity : FlutterActivity() {
                                                 )
                                             }
                                         }
-                                    }
+                                    },
+                                    cookies
                                 )
                                 runOnUiThread { result.success(res.toString()) }
                             } catch (t: Throwable) {

@@ -2,9 +2,92 @@
 import json
 import os
 import re
+import tempfile
+import time
 import urllib.request
 
 import yt_dlp
+
+
+def _fix_instagram_stories():
+    """Instagram's story request answers HTTP 500 since autumn 2026 and yt-dlp
+    reports that as "You need to log in", even with good cookies (yt-dlp issue
+    17755). The signed-in story page carries the same stories, so read them from
+    there. yt-dlp also drops picture stories; these keep them, with no formats,
+    so the picture is saved like a Pinterest picture pin.
+    ponytail: remove once a yt-dlp release fixes stories. Keep in step with
+    core/downloader.py in the desktop app."""
+    from yt_dlp.extractor.instagram import InstagramStoryIE, _pk_to_id
+    from yt_dlp.utils import ExtractorError
+    original = InstagramStoryIE._real_extract
+    if getattr(original, "videl", False):
+        return
+
+    def _real_extract(self, url):
+        try:
+            return original(self, url)
+        except ExtractorError as e:
+            if "You need to log in to access this content" not in str(e):
+                raise
+            error = e
+        username, story_id = self._match_valid_url(url).group("user", "id")
+        page = self._download_webpage(url, story_id or username, "Reading the story page",
+                                      impersonate=self._can_impersonate and self._is_web_app)
+        entries = []
+        for m in re.finditer(r'"xdt_api__v1__feed__reels_media":', page):
+            try:
+                data = json.JSONDecoder().raw_decode(page, m.end())[0]
+            except ValueError:
+                continue
+            for reel in data.get("reels_media") or []:
+                user = reel.get("user") or {}
+                for item in reel.get("items") or []:
+                    entries.append({"uploader": user.get("full_name"), "uploader_id": user.get("pk"),
+                                    **self._extract_product(item),
+                                    "title": f"{user.get('username') or username} story"})
+        if not entries:
+            raise error
+        if story_id and not self._yes_playlist(username, story_id):
+            entry = next((x for x in entries if x.get("id") == _pk_to_id(story_id)), None)
+            if not entry:
+                raise ExtractorError("This story is no longer available: stories last 24 hours.", expected=True)
+            return entry
+        return self.playlist_result(entries, story_id, f"Story by {username}")
+
+    _real_extract.videl = True
+    InstagramStoryIE._real_extract = _real_extract
+
+
+_fix_instagram_stories()
+
+
+def _cookie_file(url, cookies):
+    """The Instagram session from the app's sign-in screen ("name=value; ..."
+    from Android's CookieManager) as a cookies file for yt-dlp, or None.
+    The caller deletes it."""
+    if not cookies or "instagram.com" not in url:
+        return None
+    fd, path = tempfile.mkstemp(suffix=".txt")
+    expires = int(time.time()) + 365 * 86400
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("# Netscape HTTP Cookie File\n")
+        for pair in cookies.split(";"):
+            name, _, value = pair.strip().partition("=")
+            if name:
+                f.write(f".instagram.com\tTRUE\t/\tTRUE\t{expires}\t{name}\t{value}\n")
+    return path
+
+
+def _with_cookies(fn, url, cookies, *args):
+    path = _cookie_file(url, cookies)
+    try:
+        return fn(url, *args, path)
+    finally:
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -81,15 +164,20 @@ def spotify_tracks(url):
     return name, tracks
 
 
-def list_formats(url):
+def list_formats(url, cookies=""):
     """Return {title, duration, formats, stream_url}, plus "spotify": [tracks] for Spotify links."""
+    return _with_cookies(_list_formats, url, cookies)
+
+
+def _list_formats(url, cookiefile):
     if _SPOTIFY_RE.search(url):
         name, tracks = spotify_tracks(url)
         return json.dumps({"title": name or tracks[0]["name"], "duration": 0, "formats": [], "stream_url": "",
                            "spotify": tracks})
     # ignore_no_formats_error: a Pinterest pin that is only a picture has no
     # formats; it is reported as "image" and saved by download() below.
-    opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "ignore_no_formats_error": True}
+    opts = {"quiet": True, "no_warnings": True, "noplaylist": True, "ignore_no_formats_error": True,
+            "cookiefile": cookiefile}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
         if not info.get("formats"):
@@ -140,6 +228,9 @@ def list_formats(url):
         })
 
 
+_WHOLE_FILE = "[protocol!*=m3u8][protocol!*=dash]"   # a format sent as one file
+
+
 def _save_image(url, opts):
     """A link with a picture and no video (a Pinterest picture pin): save its
     largest image, which yt-dlp lists as the thumbnails (as core/downloader.py does)."""
@@ -153,7 +244,7 @@ def _save_image(url, opts):
     return path
 
 
-def download(url, out_dir, fmt, callback):
+def download(url, out_dir, fmt, callback, cookies=""):
     """Download one format and return its path, or "" when an audio-only
     selector ("ba...") finds no separate audio stream.
 
@@ -164,6 +255,10 @@ def download(url, out_dir, fmt, callback):
     named .video/.audio, a file with both keeps the plain name, and a missing
     audio stream is not an error: the video already has it.
     """
+    return _with_cookies(_download, url, cookies, out_dir, fmt, callback)
+
+
+def _download(url, out_dir, fmt, callback, cookiefile):
     os.makedirs(out_dir, exist_ok=True)
 
     def hook(d):
@@ -192,6 +287,7 @@ def download(url, out_dir, fmt, callback):
         "throttledratelimit": None,
         "ratelimit": None,
         "socket_timeout": 20,
+        "cookiefile": cookiefile,
     }
 
     with yt_dlp.YoutubeDL(opts) as ydl:
@@ -212,5 +308,21 @@ def download(url, out_dir, fmt, callback):
         # An unknown codec (None) counts as present: X labels nothing on its MP4s.
         part = ".audio" if info.get("vcodec") == "none" else ".video" if info.get("acodec") == "none" else ""
         ydl.params["outtmpl"] = {"default": os.path.join(out_dir, "%(title).150B [%(id)s]" + part + ".%(ext)s")}
-        ydl.process_info(info)
+        try:
+            ydl.process_info(info)
+        except yt_dlp.utils.DownloadError as e:
+            # Every piece of a stream sent in pieces (HLS, DASH) came back empty,
+            # as when a site refuses the pieces to this connection. Try once more
+            # with a format sent as one file; with none, keep this error.
+            if "downloaded file is empty" not in str(e) or _WHOLE_FILE in fmt:
+                raise
+            kind = "ba" if info.get("vcodec") == "none" else "bv*"
+            whole = "/".join(alt + _WHOLE_FILE for alt in fmt.split("/")) + "/" + kind + _WHOLE_FILE
+            try:
+                path = _download(url, out_dir, whole, callback, cookiefile)
+            except yt_dlp.utils.DownloadError:
+                raise e from None
+            if not path:
+                raise
+            return path
         return ydl.prepare_filename(info)

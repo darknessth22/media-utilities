@@ -36,6 +36,14 @@ class PythonRunner {
       .map((e) => Map<String, dynamic>.from(e as Map));
 
   // Notify MediaStore so file appears in Photos/Gallery.
+  // Instagram sign-in (InstagramLoginActivity.kt): stories need a signed-in
+  // session, which the downloads then pass to yt-dlp.
+  static Future<bool> igSignedIn() async =>
+      await _ch.invokeMethod<bool>('ig_signed_in') ?? false;
+  static Future<bool> igSignIn() async =>
+      await _ch.invokeMethod<bool>('ig_sign_in') ?? false;
+  static Future<void> igSignOut() => _ch.invokeMethod('ig_sign_out').then((_) {});
+
   static Future<void> mediaScan(String path) async {
     await _ch.invokeMethod('media_scan', {'path': path});
   }

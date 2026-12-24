@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 
@@ -53,6 +55,9 @@ class _DownloaderPageState extends State<DownloaderPage>
     super.initState();
     _urlCtrl = TextEditingController(text: widget.initialUrl ?? '');
     _tab = TabController(length: 2, vsync: this);
+    PythonRunner.igSignedIn().then((v) {
+      if (mounted) setState(() => _igSignedIn = v);
+    });
     _tab.addListener(() {
       if (!mounted) return;
       setState(() => _filter = _tab.index == 0 ? _Filter.video : _Filter.audio);
@@ -96,9 +101,56 @@ class _DownloaderPageState extends State<DownloaderPage>
     });
   }
 
+  bool _igSignedIn = false;
+
+  // Instagram shows stories only to someone signed in. After signing in, the
+  // link is looked up again.
+  Future<void> _igSignIn() async {
+    final ok = await PythonRunner.igSignIn();
+    if (!mounted) return;
+    setState(() {
+      _igSignedIn = ok;
+      _status = ok ? 'Signed in to Instagram' : 'Instagram sign-in cancelled';
+    });
+    if (ok && _urlCtrl.text.contains('instagram.com')) _fetchFormats();
+  }
+
+  Future<void> _igSignOut() async {
+    await PythonRunner.igSignOut();
+    if (mounted) {
+      setState(() {
+        _igSignedIn = false;
+        _status = 'Signed out of Instagram';
+      });
+    }
+  }
+
   Future<String> _publicDir() async => _filter == _Filter.audio
       ? '/storage/emulated/0/Music/Videl'
       : '/storage/emulated/0/Movies/Videl';
+
+  // A download and its parts (pieces of a stream, separate video and audio, the
+  // trimmed copy, a song cover) are made in the app's own cache, which the
+  // gallery can't see. Only the finished file goes to the public folder.
+  Future<String> _workDir() async {
+    final d = Directory(p.join((await getTemporaryDirectory()).path, 'download'));
+    _drop(d.path); // whatever an earlier download left behind
+    d.createSync(recursive: true);
+    return d.path;
+  }
+
+  void _drop(String work) {
+    try { Directory(work).deleteSync(recursive: true); } catch (_) {}
+  }
+
+  Future<String> _keep(String path, String dir) async {
+    Directory(dir).createSync(recursive: true);
+    final dest = p.join(dir, p.basename(path));
+    await File(path).copy(dest); // rename can't cross from app storage to shared storage
+    File(path).deleteSync();
+    await PythonRunner.mediaScan(dest);
+    return dest;
+  }
 
   Future<bool> _ensureStorage() async {
     if (await Permission.manageExternalStorage.isGranted) return true;
@@ -251,7 +303,8 @@ class _DownloaderPageState extends State<DownloaderPage>
     }
     await _ensureNotifications();
     await PythonRunner.fgStart();
-    final dir = await _publicDir();
+    final pub = await _publicDir();
+    final dir = await _workDir();
     setState(() {
       _busy = true;
       _status = 'Starting...';
@@ -295,11 +348,12 @@ class _DownloaderPageState extends State<DownloaderPage>
         try { File(out).deleteSync(); } catch (_) {}
         out = trimmed;
       }
-      await PythonRunner.mediaScan(out);
+      out = await _keep(out, pub);
       setState(() => _status = 'Saved · ${out.split('/').last}');
     } catch (e) {
       _showError(e);
     } finally {
+      _drop(dir);
       await PythonRunner.fgStop();
       if (mounted) setState(() => _busy = false);
     }
@@ -312,7 +366,8 @@ class _DownloaderPageState extends State<DownloaderPage>
     }
     await _ensureNotifications();
     await PythonRunner.fgStart();
-    final dir = await _publicDir();
+    final pub = await _publicDir();
+    final dir = await _workDir();
     setState(() {
       _busy = true;
       _status = 'Starting...';
@@ -336,13 +391,12 @@ class _DownloaderPageState extends State<DownloaderPage>
         src = trimmed;
       }
       setState(() => _status = 'Converting to MP3...');
-      final mp3 = await FfmpegRunner.toMp3(src);
-      try { File(src).deleteSync(); } catch (_) {}
-      await PythonRunner.mediaScan(mp3);
+      final mp3 = await _keep(await FfmpegRunner.toMp3(src), pub);
       setState(() => _status = 'Saved · ${mp3.split('/').last}');
     } catch (e) {
       _showError(e);
     } finally {
+      _drop(dir);
       await PythonRunner.fgStop();
       if (mounted) setState(() => _busy = false);
     }
@@ -381,7 +435,7 @@ class _DownloaderPageState extends State<DownloaderPage>
       _pct = 0;
       _status = 'Reading the Spotify link...';
     });
-    const dir = '/storage/emulated/0/Music/Videl';
+    final dir = await _workDir();
     final covers = <String, String>{}; // cover URL -> local file; album songs share one
     final failed = <String>[];
     var saved = 0;
@@ -421,7 +475,7 @@ class _DownloaderPageState extends State<DownloaderPage>
             coverPath: covers[coverUrl],
           );
           try { File(src).deleteSync(); } catch (_) {}
-          await PythonRunner.mediaScan(mp3);
+          await _keep(mp3, '/storage/emulated/0/Music/Videl');
           saved++;
         } catch (_) {
           failed.add(name);
@@ -434,10 +488,7 @@ class _DownloaderPageState extends State<DownloaderPage>
       _showError(e);
     } finally {
       _songLabel = '';
-      for (final path in covers.values) {
-        if (path.isEmpty) continue;
-        try { File(path).deleteSync(); } catch (_) {}
-      }
+      _drop(dir); // the covers and anything a failed song left
       await PythonRunner.fgStop();
       if (mounted) setState(() => _busy = false);
     }
@@ -459,6 +510,8 @@ class _DownloaderPageState extends State<DownloaderPage>
     final msg = e is PlatformException
         ? 'PlatformException(${e.code})\n\n${e.message ?? ''}\n\n${e.details ?? ''}'
         : e.toString();
+    final needsInstagram = msg.contains('instagram') &&
+        (msg.contains('log in') || msg.contains('unreachable'));
     setState(() => _status = 'Failed — tap ⓘ for details');
     if (!mounted) return;
     showDialog(
@@ -476,6 +529,14 @@ class _DownloaderPageState extends State<DownloaderPage>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (needsInstagram)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Text(
+                      'Instagram shows stories only to someone signed in. '
+                      'Sign in once and Videl can save them.',
+                      style: TextStyle(fontSize: 13)),
+                ),
               Container(
                 constraints: const BoxConstraints(maxHeight: 300),
                 decoration: BoxDecoration(
@@ -512,6 +573,14 @@ class _DownloaderPageState extends State<DownloaderPage>
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
+          if (needsInstagram)
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _igSignIn();
+              },
+              child: const Text('Sign in to Instagram'),
+            ),
         ],
       ),
     );
@@ -539,6 +608,15 @@ class _DownloaderPageState extends State<DownloaderPage>
             icon: const Icon(Icons.paste_rounded),
             tooltip: 'Paste from clipboard',
             onPressed: _tryClipboard,
+          ),
+          PopupMenuButton<void>(
+            tooltip: 'More',
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                onTap: _busy ? null : (_igSignedIn ? _igSignOut : _igSignIn),
+                child: Text(_igSignedIn ? 'Sign out of Instagram' : 'Sign in to Instagram'),
+              ),
+            ],
           ),
         ],
       ),

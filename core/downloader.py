@@ -24,6 +24,58 @@ _log = get_logger()
 _WIN_FLAGS = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 
 
+def _fix_instagram_stories() -> None:
+    """Instagram's story request answers HTTP 500 since autumn 2026 and yt-dlp
+    reports that as "You need to log in", even with good cookies (yt-dlp issue
+    17755). The signed-in story page carries the same stories, so read them from
+    there. yt-dlp also drops picture stories; these keep them, with no formats,
+    so the picture is saved like a Pinterest picture pin.
+    ponytail: remove once a yt-dlp release fixes stories. Keep in step with
+    mobile/android/app/src/main/python/videl_dl.py."""
+    from yt_dlp.extractor.instagram import InstagramStoryIE, _pk_to_id
+    from yt_dlp.utils import ExtractorError
+    original = InstagramStoryIE._real_extract
+    if getattr(original, "videl", False):
+        return
+
+    def _real_extract(self, url):
+        try:
+            return original(self, url)
+        except ExtractorError as e:
+            if "You need to log in to access this content" not in str(e):
+                raise
+            error = e
+        username, story_id = self._match_valid_url(url).group("user", "id")
+        page = self._download_webpage(url, story_id or username, "Reading the story page",
+                                      impersonate=self._can_impersonate and self._is_web_app)
+        entries = []
+        for m in re.finditer(r'"xdt_api__v1__feed__reels_media":', page):
+            try:
+                data = json.JSONDecoder().raw_decode(page, m.end())[0]
+            except ValueError:
+                continue
+            for reel in data.get("reels_media") or []:
+                user = reel.get("user") or {}
+                for item in reel.get("items") or []:
+                    entries.append({"uploader": user.get("full_name"), "uploader_id": user.get("pk"),
+                                    **self._extract_product(item),
+                                    "title": f"{user.get('username') or username} story"})
+        if not entries:
+            raise error
+        if story_id and not self._yes_playlist(username, story_id):
+            entry = next((x for x in entries if x.get("id") == _pk_to_id(story_id)), None)
+            if not entry:
+                raise ExtractorError("This story is no longer available: stories last 24 hours.", expected=True)
+            return entry
+        return self.playlist_result(entries, story_id, f"Story by {username}")
+
+    _real_extract.videl = True
+    InstagramStoryIE._real_extract = _real_extract
+
+
+_fix_instagram_stories()
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -1149,7 +1201,7 @@ def download_media(
         return {"success": True, "file_path": downloaded_file, "file_size": final_size,
                 "error_code": None, "warning": sub_warning}
     except Exception as e:
-        if platform == "pinterest" and "no video formats" in str(e).lower():
+        if platform in ("pinterest", "instagram") and "no video formats" in str(e).lower():   # a picture pin or story
             try:
                 path = _save_pin_image(url, ydl_opts)
                 return {"success": True, "file_path": path, "file_size": os.path.getsize(path),
