@@ -71,6 +71,11 @@ qInstallMessageHandler(_qt_message_handler)
 
 from utils import model_manager
 _RECONCILE_RESULT = model_manager.reconcile_on_launch()
+# The app's own Pillow must win. AI packages go first on sys.path and some carry
+# an older Pillow (rembg, rapidocr, realesrgan pulled in 10.4), which broke the
+# bundled pillow-heif on every HEIC ("no attribute '_im'"). Once imported, the
+# bundled one stays. It does not import numpy, so their numpy still wins.
+import PIL.Image  # noqa: E402,F401
 model_manager.ensure_ai_packages_on_path()
 
 # Put any user-updated yt-dlp on sys.path before any import touches it.

@@ -10,8 +10,11 @@ from utils.ffmpeg import ffmpeg_path
 _WIN_FLAGS = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 
 
-def convert_images(file_paths: list[str], target_format: str, output_dir: str | None = None) -> bool:
-    """Convert image files to target_format. Returns True if at least one succeeded."""
+def convert_images(file_paths: list[str], target_format: str, output_dir: str | None = None,
+                   name_template: str = "{name}") -> bool:
+    """Convert image files to target_format, named by name_template (Settings,
+    utils/naming.py). Returns True if at least one succeeded."""
+    from utils.naming import apply_name_template
     try:
         import pillow_heif
         pillow_heif.register_heif_opener()
@@ -35,9 +38,8 @@ def convert_images(file_paths: list[str], target_format: str, output_dir: str | 
     for file_path in file_paths:
         try:
             with Image.open(file_path) as image:
-                filename = os.path.basename(file_path)
                 out_dir = output_dir if output_dir else os.path.dirname(file_path)
-                base_name = filename.rsplit(".", 1)[0]
+                base_name = apply_name_template(name_template, file_path, ext=target_format.lower())
                 output_path = os.path.join(out_dir, f"{base_name}.{target_format.lower()}")
                 
                 if pil_format == "HEIF":

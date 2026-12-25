@@ -2,6 +2,8 @@ package com.videl.mobile
 
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -153,6 +155,27 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodCh)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    // HEIC/HEIF photos: the Dart image package can't read them, Android can
+                    // (and applies the photo's rotation). Writes a JPG or PNG.
+                    "image_convert" -> {
+                        val src = call.argument<String>("src") ?: ""
+                        val out = call.argument<String>("out") ?: ""
+                        val png = call.argument<String>("format") == "png"
+                        Thread {
+                            try {
+                                val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(src))) { d, _, _ ->
+                                    d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE   // compress() needs it in memory
+                                }
+                                File(out).outputStream().use {
+                                    bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, it)
+                                }
+                                bmp.recycle()
+                                runOnUiThread { result.success(out) }
+                            } catch (t: Throwable) {
+                                runOnUiThread { result.error("IMG", "Couldn't read this picture: ${t.message}", null) }
+                            }
+                        }.start()
+                    }
                     "ig_signed_in" -> result.success(igCookies().contains("sessionid="))
                     "ig_sign_in" -> {
                         igLoginResult?.success(false)

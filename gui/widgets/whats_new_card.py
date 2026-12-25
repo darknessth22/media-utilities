@@ -77,7 +77,9 @@ class WhatsNewCard(QFrame):
                 rlm = "‏" if I18n.instance().is_rtl else ""
                 layout.addWidget(self._label(f"{rlm}⁦{e['date']}⁩", "TextMuted"))
             for line in changelog.notes(e, lang):
-                layout.addWidget(self._label(f"•  {line}"))
+                note = self._label(f"•  {line}")
+                note.setProperty("searchable", False)   # Settings search is for settings, not past notes
+                layout.addWidget(note)
 
     def _flip(self) -> None:
         self._older.setVisible(not self._older.isVisible())

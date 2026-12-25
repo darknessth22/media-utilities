@@ -1088,7 +1088,7 @@ class SettingsSection(QWidget):
         Searching the visible text means a setting is findable by whatever the
         user actually reads, not by an internal key they never see.
         """
-        parts = [w.text() for w in card.findChildren(QLabel)]
+        parts = [w.text() for w in card.findChildren(QLabel) if w.property("searchable") is not False]
         parts += [w.text() for w in card.findChildren(QPushButton)]
         parts += [w.placeholderText() for w in card.findChildren(QLineEdit)]
         for combo in card.findChildren(QComboBox):

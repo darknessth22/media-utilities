@@ -44,6 +44,10 @@ class PythonRunner {
       await _ch.invokeMethod<bool>('ig_sign_in') ?? false;
   static Future<void> igSignOut() => _ch.invokeMethod('ig_sign_out').then((_) {});
 
+  // HEIC/HEIF -> JPG or PNG by Android's own decoder (MainActivity.kt).
+  static Future<void> imageConvert(String src, String out, String format) =>
+      _ch.invokeMethod('image_convert', {'src': src, 'out': out, 'format': format});
+
   static Future<void> mediaScan(String path) async {
     await _ch.invokeMethod('media_scan', {'path': path});
   }

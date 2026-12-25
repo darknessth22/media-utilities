@@ -372,7 +372,7 @@ class _SingleConvertView(QWidget):
             if mt == "image":
                 if fmt.upper() == "ICO":
                     return _convert_to_ico(src, out_dir)
-                ok = convert_images([src], fmt.lower(), out_dir)
+                ok = convert_images([src], fmt.lower(), out_dir, name_tmpl)
                 if ok:
                     stem = apply_name_template(name_tmpl, src, ext=fmt.lower())
                     dest_dir = out_dir or os.path.dirname(src)

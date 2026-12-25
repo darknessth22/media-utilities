@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 
@@ -901,7 +902,8 @@ const _cvtVideoExts = {
 const _cvtAudioExts = {
   'mp3', 'wav', 'aac', 'flac', 'ogg', 'm4a', 'opus', 'wma'
 };
-const _cvtImageExts = {'jpg', 'jpeg', 'png', 'bmp', 'gif', 'webp'};
+const _cvtImageExts = {'jpg', 'jpeg', 'png', 'bmp', 'gif', 'webp', 'heic', 'heif'};
+const _cvtAndroidExts = {'heic', 'heif'}; // read by Android, not the image package
 
 String _cvtDetectType(String path) {
   final ext = p.extension(path).toLowerCase().replaceFirst('.', '');
@@ -1045,6 +1047,16 @@ class _ConvertPageState extends State<ConvertPage> {
   }
 
   Future<void> _convertImage(String src, String out, String fmt) async {
+    if (_cvtAndroidExts.contains(p.extension(src).toLowerCase().replaceFirst('.', ''))) {
+      if (fmt == 'jpg' || fmt == 'png') return PythonRunner.imageConvert(src, out, fmt);
+      final png = p.join((await getTemporaryDirectory()).path, 'heic-${DateTime.now().microsecondsSinceEpoch}.png');
+      await PythonRunner.imageConvert(src, png, 'png');
+      try {
+        return await _convertImage(png, out, fmt); // BMP, GIF: from the PNG like any picture
+      } finally {
+        try { File(png).deleteSync(); } catch (_) {}
+      }
+    }
     final bytes = await File(src).readAsBytes();
     final decoded = img.decodeImage(bytes);
     if (decoded == null) throw Exception('Could not decode image');
