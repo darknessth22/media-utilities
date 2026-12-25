@@ -1,5 +1,12 @@
 [
   {
+    "version": "5.4.5",
+    "date": "2026-12-25",
+    "en": [
+      "Convert image now takes HEIC photos (from iPhones and many Android phones) and saves them as JPG, PNG, BMP or GIF."
+    ]
+  },
+  {
     "version": "5.4.4",
     "date": "2026-12-24",
     "en": [
