@@ -34,6 +34,20 @@ export function customValue(c, text) {
 export function renderWorkspace(main, tool, initialFiles = []) {
   const urls = new Set();
   const objectURL = (blob) => { const u = URL.createObjectURL(blob); urls.add(u); return u; };
+  // A picture the browser can't show (HEIC outside Safari) is decoded and drawn instead.
+  const previewImage = (file) => {
+    const img = h("img", { src: objectURL(file), alt: `Preview of ${file.name}` });
+    img.onerror = async () => {
+      try {
+        const bmp = await loadBitmap(file);
+        const canvas = h("canvas", { width: bmp.width, height: bmp.height, role: "img", "aria-label": img.alt });
+        canvas.getContext("2d").drawImage(bmp, 0, 0);
+        bmp.close();
+        img.replaceWith(canvas);
+      } catch { /* the run reports the problem */ }
+    };
+    return img;
+  };
   // A search page can preselect settings, e.g. /video-to-mp3 opens Convert set to MP3
   // (<html data-preset>, written by tools/web_tool_pages.py).
   const page = document.documentElement.dataset;
@@ -178,7 +192,7 @@ export function renderWorkspace(main, tool, initialFiles = []) {
       previewBox.replaceChildren(box);
       if (tool.preview === "timeline") previewBox.append(timeline(media, file, state.probes[0]?.duration || 0));
     } else if (tool.preview === "image") {
-      previewBox.replaceChildren(h("div", { class: "preview" }, h("img", { src: objectURL(file), alt: `Preview of ${file.name}` })));
+      previewBox.replaceChildren(h("div", { class: "preview" }, previewImage(file)));
     } else if (tool.preview === "live") {
       liveCanvasBox = h("div");
       previewBox.replaceChildren(liveCanvasBox);

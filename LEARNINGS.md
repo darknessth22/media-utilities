@@ -91,6 +91,7 @@ The user preference behind several of these: **enrich the feature that was named
 
 ## Web app
 
+- **Browsers other than Safari can't decode HEIC**, so `createImageBitmap` fails on iPhone photos. `loadBitmap` falls back to libheif-js (`web/vendor/libheif/libheif-1.23.7.mjs`, the 2 MB single-file bundle with the wasm inlined, LGPL-3.0, loaded only when a HEIC arrives). Windows often gives HEIC files an empty `file.type`, so inputs accept `.heic,.heif` by name and the check matches the extension too.
 - A `url()` inside a CSS custom property resolves against the **stylesheet that uses it**, not the page. Icons set as `--src: url(assets/...)` from JS loaded `css/assets/...` and 404'd. Build an absolute URL with `new URL(path, document.baseURI)`.
 - ffmpeg.wasm's wrapper starts its worker with `new Worker(new URL("./worker.js", import.meta.url))`, so the wrapper must be served from your own origin (`web/vendor/ffmpeg/`). The core (`ffmpeg-core.js` and `.wasm`) can come from a CDN through blob URLs. The 31 MB wasm is also over the 25 MiB per-file asset limit, so it can't be self-hosted on Cloudflare anyway.
 - Hash navigation goes through `document.startViewTransition`, which applies the DOM update a moment later. A test that changes the hash and waits for `.ws` can grab the **previous** tool's page. Load each test case fresh.

@@ -1,7 +1,10 @@
 // Image tools: everything runs on a canvas in the tab.
 import { baseName, ext } from "../ui.js";
+import { decodeHeif } from "../engines.js";
 
-const IMAGES = "image/*";
+// HEIC files often have no type on Windows, so they are matched by name too.
+const IMAGES = "image/*,.heic,.heif";
+const HEIF = /\.(heic|heif)$|^image\/hei[cf]/i;
 
 // Same palettes as the desktop Pixel Art tool (core/pixel_art.py).
 const PALETTES = {
@@ -24,6 +27,7 @@ export async function loadBitmap(file) {
   try {
     return await createImageBitmap(file);
   } catch {
+    if (HEIF.test(file.name) || HEIF.test(file.type)) return decodeHeif(file);
     throw new Error(`${file.name} couldn't be opened as an image in this browser.`);
   }
 }

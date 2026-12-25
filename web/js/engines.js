@@ -198,7 +198,24 @@ export async function segment(bitmap, onStatus = () => {}) {
   return { size: S, alpha };
 }
 
-let pdfLib, pdfjs, zip;
+let pdfLib, pdfjs, zip, heif;
+
+// HEIC/HEIF photos (iPhones and many Android cameras): only Safari opens them,
+// so libheif (WebAssembly, about 2 MB, LGPL, vendor/libheif) is loaded the
+// first time one is. It applies the photo's rotation, like the desktop app.
+export async function decodeHeif(file) {
+  heif ??= import("../vendor/libheif/libheif-1.23.7.mjs").then((mod) => mod.default());
+  const lib = await heif;
+  const decoder = new lib.HeifDecoder();
+  const [image] = decoder.decode(new Uint8Array(await file.arrayBuffer()));
+  if (!image) throw new Error(`${file.name} has no picture in it.`);
+  const data = new ImageData(image.get_width(), image.get_height());
+  await new Promise((resolve, reject) => image.display(data, (out) =>
+    out ? resolve() : reject(new Error(`${file.name} couldn't be opened.`))));
+  image.free?.();
+  return createImageBitmap(data);
+}
+
 
 export async function loadPdfLib() {
   pdfLib ??= import("../vendor/pdf-lib.esm.min.js");
