@@ -332,7 +332,7 @@ def ensure_ai_packages_on_path() -> None:
             if os.path.isdir(d) and d not in sys.path:
                 sys.path.insert(0, d)
     for cid in ai_components.all_ids():
-        if cid in _RUNTIME_DEP_IDS:
+        if cid in _RUNTIME_DEP_IDS or not ai_components.get(cid).on_gui_path:
             continue
         if read_state(cid).status == "installed":
             d = _component_dir(cid)
@@ -559,7 +559,7 @@ def finalize_install(component_id: str, exit_code: int, tail_output: str) -> Non
         )
         _write_state(component_id, state)
         d = _component_dir(component_id)
-        if d not in sys.path:
+        if d not in sys.path and ai_components.get(component_id).on_gui_path:
             sys.path.insert(0, d)
     else:
         state = ComponentState(

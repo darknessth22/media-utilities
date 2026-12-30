@@ -1,0 +1,22 @@
+# AI Video Upscaler "High quality" engine: FlashVSR+ (Apache-2.0), CUDA only.
+# Runs on the shared torch_runtime (torch 2.7 cu128); --no-deps in the registry,
+# so every runtime dependency is listed here explicitly.
+# Code: OpenImagingLab/FlashVSR_Plus, pinned to one commit.
+flashvsr-plus @ https://github.com/OpenImagingLab/FlashVSR_Plus/archive/b515ffc6dba57fdc9ad84c66cadd87d05f27590a.zip
+flashvsr-attn @ https://github.com/OpenImagingLab/FlashVSR_Plus/archive/b515ffc6dba57fdc9ad84c66cadd87d05f27590a.zip#subdirectory=operators/flashvsr_attn
+# Triton compiles FlashVSR's attention kernels. Windows needs the triton-windows
+# build (it bundles TinyCC); 3.3.x is the line that matches torch 2.7.
+triton-windows==3.3.1.post21 ; sys_platform == "win32"
+einops==0.8.2
+safetensors==0.8.0
+opencv-python-headless==4.10.0.84
+Pillow==10.4.0
+imageio==2.39.0
+imageio-ffmpeg==0.8.2
+tqdm==4.70.2
+# Model weights (Hugging Face ruchangyao/FlashVSR_plus, Apache-2.0), pinned to
+# one revision. Format: #@file <path inside the component> <exact bytes> <url>
+#@file weights/turbo/dit.safetensors 5676070392 https://huggingface.co/ruchangyao/FlashVSR_plus/resolve/1168fe35adad72cd7d4d51a0289591d6b0186f3e/turbo/dit.safetensors
+#@file weights/turbo/lq_proj_in.safetensors 1151384272 https://huggingface.co/ruchangyao/FlashVSR_plus/resolve/1168fe35adad72cd7d4d51a0289591d6b0186f3e/turbo/lq_proj_in.safetensors
+#@file weights/TCDecoder.ckpt 189018333 https://huggingface.co/ruchangyao/FlashVSR_plus/resolve/1168fe35adad72cd7d4d51a0289591d6b0186f3e/TCDecoder.ckpt
+#@file weights/posi_prompt.pth 4195504 https://raw.githubusercontent.com/OpenImagingLab/FlashVSR_Plus/b515ffc6dba57fdc9ad84c66cadd87d05f27590a/prompt_tensor/posi_prompt.pth

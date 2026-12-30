@@ -43,6 +43,9 @@ _MAX_ATTEMPTS = 6
 
 def _log(msg: str) -> None:
     """Emit a progress line. Mirrors pip's stdout so the UI picks it up."""
+    # A windowed (frozen) GUI has no stdout; download_resumable also runs there.
+    if sys.stdout is None:
+        return
     sys.stdout.write(msg + "\n")
     sys.stdout.flush()
 
@@ -172,6 +175,55 @@ def parse_manifest(manifest_path: str) -> tuple[list[tuple[str, str]], list[str]
     except OSError:
         return [], []
     return reqs, indexes
+
+
+_FILE_RE = re.compile(r"^\s*#@file\s+(\S+)\s+(\d+)\s+(\S+)\s*$")
+
+
+def parse_file_directives(manifest_path: str) -> list[tuple[str, int, str]]:
+    """Return [(relative_path, size_bytes, url), ...] from ``#@file`` lines.
+
+    Model weights that are not pip packages are listed in the component's
+    manifest as ``#@file <relative path> <exact size> <url>``. pip skips them as
+    comments; install_runner downloads them after pip, and the tool checks the
+    same list to know the files are complete.
+    """
+    out: list[tuple[str, int, str]] = []
+    try:
+        with open(manifest_path, encoding="utf-8") as fh:
+            for line in fh:
+                m = _FILE_RE.match(line)
+                if m:
+                    out.append((m.group(1), int(m.group(2)), m.group(3)))
+    except OSError:
+        return []
+    return out
+
+
+def files_complete(manifest_path: str, target_dir: str) -> bool:
+    """True when every ``#@file`` of *manifest_path* sits in *target_dir* at its exact size."""
+    for rel, size, _url in parse_file_directives(manifest_path):
+        path = os.path.join(target_dir, rel)
+        if not os.path.isfile(path) or os.path.getsize(path) != size:
+            return False
+    return True
+
+
+def download_files(manifest_path: str, target_dir: str) -> bool:
+    """Download every ``#@file`` of *manifest_path* into *target_dir* (resumable)."""
+    ok = True
+    for rel, size, url in parse_file_directives(manifest_path):
+        dest = os.path.join(target_dir, rel)
+        name = os.path.basename(rel)
+
+        def _progress(have: int, tot: int, _n=name) -> None:
+            pct = have * 100 // tot if tot else 0
+            _log(f"[model] {_n} {pct}% ({_fmt_mb(have)}/{_fmt_mb(tot)})")
+
+        if not download_resumable(url, dest, total=size, progress_cb=_progress):
+            _log(f"[model] {name} did not finish downloading")
+            ok = False
+    return ok
 
 
 def wheel_filename(name: str, version: str) -> str:

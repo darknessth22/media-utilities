@@ -123,6 +123,47 @@ _EMBED_PY_URL = (
     f"python-{_EMBED_PY_VERSION}-embed-amd64.zip"
 )
 _GET_PIP_URL = "https://bootstrap.pypa.io/get-pip.py"
+# Same Python version as a NuGet package: unlike the embeddable zip it carries
+# the C headers and import libraries.
+_NUGET_PY_URL = f"https://www.nuget.org/api/v2/package/python/{_EMBED_PY_VERSION}"
+
+
+def provision_python_headers(runtime_dir: Path) -> bool:
+    """Add include/ and libs/python3*.lib to the bundled Python.
+
+    The AI Video Upscaler's High quality engine (FlashVSR) uses Triton, which
+    compiles a small C helper on first use. The embeddable Python has no
+    headers or import libraries to compile against, so Triton fails with
+    "Failed to compile". ~1.5 MB; cached like the rest of the runtime.
+    """
+    include_dir = runtime_dir / "include"
+    libs_dir = runtime_dir / "libs"
+    if (include_dir / "Python.h").exists() and (libs_dir / "python3.lib").exists():
+        return True
+    zip_path = Path("runtime") / f"python-{_EMBED_PY_VERSION}-nuget.zip"
+    try:
+        if not zip_path.exists():
+            print(f"Downloading {_NUGET_PY_URL} ...")
+            urllib.request.urlretrieve(_NUGET_PY_URL, zip_path)
+        with zipfile.ZipFile(zip_path) as zf:
+            for name in zf.namelist():
+                if name.startswith("tools/include/") and not name.endswith("/"):
+                    rel = name[len("tools/include/"):]
+                    dest = include_dir / rel
+                elif name in ("tools/libs/python3.lib", f"tools/libs/python{_EMBED_PY_VERSION.replace('.', '')[:3]}.lib"):
+                    dest = libs_dir / name.rsplit("/", 1)[1]
+                else:
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(zf.read(name))
+        print(f"[OK] Python headers added to {runtime_dir}")
+        return True
+    except Exception as e:
+        print(f"[FAIL] Could not add Python headers: {e}")
+        return False
+    finally:
+        # runtime/ is bundled whole; don't ship the 14 MB package with it.
+        zip_path.unlink(missing_ok=True)
 
 
 def provision_runtime():
@@ -138,7 +179,7 @@ def provision_runtime():
 
     if py_exe.exists() and pip_pkg.exists() and setuptools_pkg.exists():
         print(f"[OK] Bundled runtime already present at {runtime_dir} (cached).")
-        return True
+        return provision_python_headers(runtime_dir)
 
     runtime_dir.mkdir(parents=True, exist_ok=True)
     zip_path = Path("runtime") / f"python-{_EMBED_PY_VERSION}-embed.zip"
@@ -184,7 +225,7 @@ def provision_runtime():
             "setuptools", "wheel",
         ])
         print("[OK] setuptools + wheel installed in bundled runtime.")
-        return True
+        return provision_python_headers(runtime_dir)
     except Exception as e:
         print(f"[FAIL] Failed to provision bundled runtime: {e}")
         return False

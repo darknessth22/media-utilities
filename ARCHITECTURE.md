@@ -85,6 +85,8 @@ section shows an "Install" banner
             1. resumable pre-download of large wheels   (utils/wheel_prefetch.py)
             2. pip install --target %LOCALAPPDATA%\Videl\ai_packages\<id>
                using the pinned manifest, with --no-deps
+            3. model files listed as `#@file <path> <bytes> <url>` lines in the
+               manifest, downloaded resumably and checked against the exact size
 ```
 
 Components (size on CPU / CUDA, what each needs first, which tools use it):
@@ -94,6 +96,7 @@ Components (size on CPU / CUDA, what each needs first, which tools use it):
 - **`vocal_isolator`**: 50 MB, needs `torch_runtime`. Used by Vocal Isolator (HTDemucs).
 - **`upscaler`**: 180 MB, needs `torch_runtime`. Used by the Image and Video Upscalers (Real-ESRGAN).
 - **`photo_restore`**: 350 MB, needs `torch_runtime` and `upscaler`. Used by Photo Restore (BOPB heal, DDColor, RestoreFormer++ faces; the RestoreFormer++ arch is vendored in `videl_pro/vendor/` and loaded by path in the child process).
+- **`flashvsr`**: 7.2 GB (CUDA only, Windows only), needs `torch_runtime`. The AI Video Upscaler's High quality engine (FlashVSR+ code, triton-windows and about 7 GB of `#@file` weights). It has `on_gui_path=False`: it is never put on the GUI's `sys.path`, only the child process imports it. Triton compiles kernels with the TinyCC that triton-windows bundles (the child sets `CC`) against the Python headers and `python3.lib` that `build_executable.provision_python_headers()` adds to `runtime/python` (the embeddable Python ships without them). `videl_pro/flashvsr.availability()` gates it: Windows, NVIDIA compute capability 8.0+, 15 GB+ VRAM from `core/gpu_probe.nvidia_gpu()` (nvidia-smi, no torch), CUDA torch_runtime, headers present.
 - **`ocr_rapid`** (120 MB) and **`ocr_easy`** (300 MB, needs `torch_runtime`): used by PDF OCR and the Text Extractor.
 
 How the torch-based tools run (upscaler, vocal isolator, photo restore): torch never loads into the GUI process. The core module starts a child script on the bundled Python, with `sys.path` ordered component, then dependency, then `torch_runtime`. The child reports `STAGE n/total label` on stderr, and the parent turns that into progress. Models are loaded one at a time and freed between stages, so 8 GB GPUs cope.

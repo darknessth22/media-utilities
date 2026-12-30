@@ -9,6 +9,9 @@ watch:
      wheel reachable on slow or unreliable connections.
   2. Hand off to ``pip install``, pointed at the pre-downloaded wheels so it
      installs them from disk rather than fetching them again.
+  3. Download model files the manifest lists as ``#@file`` lines (weights that
+     are not pip packages), resumable and size-checked. A missing or short file
+     fails the install, so "installed" always means the model is complete.
 
 Step 1 is best-effort: if the host does not support range requests, a URL
 cannot be resolved, or the download keeps failing, this still falls through to
@@ -71,7 +74,12 @@ def main(argv: list[str] | None = None) -> int:
         *args.pip_arg,
         "-r", args.manifest,
     ]
-    return subprocess.call(pip_cmd)
+    rc = subprocess.call(pip_cmd)
+    if rc != 0:
+        return rc
+
+    from utils.wheel_prefetch import download_files
+    return 0 if download_files(args.manifest, args.target) else 1
 
 
 if __name__ == "__main__":

@@ -27,3 +27,54 @@ def problem(returncode: int | None, stdout: str | None) -> str | None:
     """The same, as text in the current language."""
     key = problem_key(returncode, stdout)
     return tr(key) if key else None
+
+
+# ── Graphics card details (name, memory, generation) ─────────────────────────
+# Some tools need more than "is there CUDA": FlashVSR needs a big, recent card.
+# nvidia-smi answers in a fraction of a second without loading torch.
+
+def parse_nvidia_smi(text: str) -> tuple[str, int, tuple[int, int] | None] | None:
+    """(name, memory_mb, compute_capability) from the first line of
+    ``nvidia-smi --query-gpu=name,memory.total[,compute_cap] --format=csv,noheader,nounits``."""
+    line = next((ln for ln in (text or "").splitlines() if ln.strip()), "")
+    parts = [p.strip() for p in line.split(",")]
+    if len(parts) < 2:
+        return None
+    try:
+        memory_mb = int(float(parts[1]))
+    except ValueError:
+        return None
+    cap = None
+    if len(parts) >= 3:
+        try:
+            major, _, minor = parts[2].partition(".")
+            cap = (int(major), int(minor or 0))
+        except ValueError:
+            cap = None
+    return parts[0], memory_mb, cap
+
+
+def nvidia_gpu() -> tuple[str, int, tuple[int, int] | None] | None:
+    """The first NVIDIA card as (name, memory_mb, compute_capability), or None.
+
+    compute_capability is None on drivers too old to report it.
+    """
+    import shutil
+    import subprocess
+    import sys
+
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return None
+    flags = 0x08000000 if sys.platform == "win32" else 0  # no console window
+    for fields in ("name,memory.total,compute_cap", "name,memory.total"):
+        try:
+            out = subprocess.run(
+                [exe, f"--query-gpu={fields}", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=10, creationflags=flags,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if out.returncode == 0:
+            return parse_nvidia_smi(out.stdout)
+    return None

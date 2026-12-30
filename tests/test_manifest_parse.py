@@ -17,6 +17,8 @@ _SCHEMA_PATH = os.path.join(
 _PIN_RE = re.compile(
     r"^[A-Za-z0-9_.\-]+(\[[A-Za-z0-9_.,\-]+\])?==[A-Za-z0-9_.\-+!]+$"
 )
+# Direct reference pinned to one git commit: name @ https://.../<40-hex sha>...
+_URL_PIN_RE = re.compile(r"^[A-Za-z0-9_.\-]+ @ https://\S*/[0-9a-f]{40}\S*$")
 
 
 def _manifest_files() -> list[str]:
@@ -36,7 +38,8 @@ def test_every_line_pins_exact_version(path: str) -> None:
             line = raw.strip()
             if not line or line.startswith("#") or line.startswith("--extra-index-url"):
                 continue
-            assert _PIN_RE.match(line), (
+            line = line.split(" ;", 1)[0].strip()  # environment marker
+            assert _PIN_RE.match(line) or _URL_PIN_RE.match(line), (
                 f"{os.path.basename(path)}:{lineno} not pinned with ==: {line!r}"
             )
 

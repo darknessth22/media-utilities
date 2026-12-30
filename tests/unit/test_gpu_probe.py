@@ -24,3 +24,15 @@ def test_not_ready_when_a_requirement_is_missing(monkeypatch):
     monkeypatch.setattr(model_manager, "is_installed", lambda cid: cid != "torch_runtime")
     assert model_manager.is_ready("vocal_isolator") is False   # requires torch_runtime
     assert model_manager.is_ready("bg_eraser") is True         # requires nothing
+
+
+def test_nvidia_smi_line_is_parsed():
+    from core.gpu_probe import parse_nvidia_smi
+    assert parse_nvidia_smi("NVIDIA GeForce RTX 5070 Ti, 16303, 12.0\n") == (
+        "NVIDIA GeForce RTX 5070 Ti", 16303, (12, 0))
+    # Older drivers can't report compute_cap; the second query has two fields.
+    assert parse_nvidia_smi("Quadro P4000, 8192\n") == ("Quadro P4000", 8192, None)
+    # Only the first card counts.
+    assert parse_nvidia_smi("A, 24576, 8.6\nB, 8192, 7.5")[0] == "A"
+    assert parse_nvidia_smi("") is None
+    assert parse_nvidia_smi("garbage") is None

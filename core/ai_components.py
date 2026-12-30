@@ -29,6 +29,10 @@ class AIComponent:
     # When True, the component is treated as an internal shared runtime —
     # never shown as its own tool in Home/Tools, no standalone install button.
     hidden: bool = False
+    # False keeps the component off the GUI's sys.path: only its own child
+    # process imports it. For packages whose top-level names are generic
+    # (FlashVSR ships "inference" and "models") or that the GUI never needs.
+    on_gui_path: bool = True
 
 
 _REGISTRY: dict[str, AIComponent] = {
@@ -106,6 +110,20 @@ _REGISTRY: dict[str, AIComponent] = {
         approx_size_mb_cuda=300,
         extra_pip_args=("--no-deps",),
         requires=("torch_runtime",),
+    ),
+    # High quality engine of the AI Video Upscaler. CUDA only (16 GB card, see
+    # videl_pro/flashvsr.py); ~6.7 GB of it is model weights (#@file lines).
+    "flashvsr": AIComponent(
+        id="flashvsr",
+        label_key="ai_component_flashvsr",
+        importable_name="flashvsr_attn",
+        manifest_cpu=os.path.join(_MANIFESTS_DIR, "flashvsr.cuda.txt"),
+        manifest_cuda=os.path.join(_MANIFESTS_DIR, "flashvsr.cuda.txt"),
+        approx_size_mb_cpu=7200,
+        approx_size_mb_cuda=7200,
+        extra_pip_args=("--no-deps",),
+        requires=("torch_runtime",),
+        on_gui_path=False,
     ),
 }
 
