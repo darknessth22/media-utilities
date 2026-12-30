@@ -1,14 +1,11 @@
 package com.videl.mobile
 
-import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaScannerConnection
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.CookieManager
 import androidx.core.content.FileProvider
@@ -59,73 +56,6 @@ class MainActivity : FlutterActivity() {
             flutterEngine?.dartExecutor?.binaryMessenger?.let { msg ->
                 MethodChannel(msg, shareCh).invokeMethod("shared", txt)
             }
-        }
-    }
-
-    private fun registerWithMediaStore(path: String) {
-        try {
-            val file = File(path)
-            if (!file.exists()) return
-            val ext = file.extension.lowercase()
-            val inDownloads = path.contains("/Download/")
-            if (inDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-                    put(MediaStore.MediaColumns.SIZE, file.length())
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Videl")
-                }
-                contentResolver.insert(
-                    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                    values
-                )
-                return
-            }
-            val (collection, mime, kind) = when (ext) {
-                "mp4", "mkv", "mov", "webm", "m4v" ->
-                    Triple(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                        else MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                        "video/$ext", "video"
-                    )
-                "jpg", "jpeg", "png", "gif", "webp" ->
-                    Triple(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                        else MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        if (ext == "jpg") "image/jpeg" else "image/$ext", "image"
-                    )
-                "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav" ->
-                    Triple(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                        else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        "audio/$ext", "audio"
-                    )
-                else -> return
-            }
-
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-                put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.SIZE, file.length())
-                put(MediaStore.MediaColumns.DATE_ADDED, System.currentTimeMillis() / 1000)
-                put(MediaStore.MediaColumns.DATE_MODIFIED, file.lastModified() / 1000)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val relative = when (kind) {
-                        "video" -> "Movies/Videl"
-                        "image" -> "DCIM/Videl"
-                        else -> "Music/Videl"
-                    }
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
-                } else {
-                    @Suppress("DEPRECATION")
-                    put(MediaStore.MediaColumns.DATA, file.absolutePath)
-                }
-            }
-            contentResolver.insert(collection, values)
-        } catch (_: Throwable) {
-            // Best-effort — fallback to MediaScanner.
         }
     }
 
@@ -208,7 +138,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "media_scan" -> {
                         val path = call.argument<String>("path") ?: ""
-                        registerWithMediaStore(path)
+                        // Only scan. Inserting a MediaStore row as well made Android
+                        // create a second, separate file with the same name, so every
+                        // save showed twice in the gallery. The app writes real files
+                        // (all-files access); scanning indexes them where they are.
                         MediaScannerConnection.scanFile(
                             applicationContext, arrayOf(path), null
                         ) { _, _ -> }
