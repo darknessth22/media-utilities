@@ -35,6 +35,8 @@ const msgUnreachable = "Can't reach Videl's server. Check your internet connecti
 const msgLowContrast = 'Some phones may not read this code. Use a darker code colour on a light background.';
 const msgNoCode = 'No QR code found. Try a sharper or larger picture.';
 const msgDeleteLinkHint = 'Keep this link to delete the image later, even after closing Videl.';
+const msgEmailHint =
+    'Some phone cameras open only the address. Scanner apps and Google Lens usually fill the subject and message too.';
 
 final _scheme = RegExp(r'^([a-z][a-z0-9+\-]*):(.*)$', caseSensitive: false, dotAll: true);
 
@@ -304,13 +306,71 @@ Future<void> deleteQrImage(QrUpload u, {http.Client? client}) async {
 /// The three 7x7 finder patterns stay square in the Rounded style.
 bool _finder(int x, int y, int n) => (x < 7 || x >= n - 7) && y < 7 || x < 7 && y >= n - 7;
 
+enum QrFillKind { solid, linear, radial }
+
+/// The code colour: one colour, or a gradient from [start] to [end].
+class QrFill {
+  const QrFill(this.start, [this.kind = QrFillKind.solid, this.end = const Color(0xFF7C3AED), this.angle = 45]);
+  final Color start, end;
+  final QrFillKind kind;
+  final int angle; // linear only, degrees clockwise from left-to-right
+
+  @override
+  bool operator ==(Object other) =>
+      other is QrFill && other.start == start && other.end == end && other.kind == kind && other.angle == angle;
+  @override
+  int get hashCode => Object.hash(start, end, kind, angle);
+}
+
+/// Gradient geometry in module units, quiet zone included (spec v3):
+/// linear [x1, y1, x2, y2], radial [cx, cy, r].
+List<double> qrGradientGeometry(QrFill f, int n) {
+  final c = 4 + n / 2;
+  if (f.kind == QrFillKind.radial) return [c, c, n / 2 * math.sqrt2];
+  final a = f.angle * math.pi / 180, cs = math.cos(a), sn = math.sin(a), d = n / 2 * (cs.abs() + sn.abs());
+  return [c - d * cs, c - d * sn, c + d * cs, c + d * sn];
+}
+
+/// The contrast warning for the code colour: either gradient colour can fail it.
+bool fillLowContrast(QrFill f, Color light) =>
+    lowContrast(f.start, light) || (f.kind != QrFillKind.solid && lowContrast(f.end, light));
+
+/// Modules that touch the logo's shape, as y * n + x: a logo pixel with alpha
+/// > 32 overlaps the module's cell grown by 0.5 module each side. [rgba] is the
+/// logo bitmap (w x h), drawn fitted in the centred box of 22% of the code.
+Set<int> logoMask(int n, Uint8List rgba, int w, int h) {
+  final k = 0.22 * n / math.max(w, h); // modules per logo pixel
+  final left = (n + 8) / 2 - w * k / 2, top = (n + 8) / 2 - h * k / 2;
+  final out = <int>{};
+  for (var y = 0; y < n; y++) {
+    final py0 = math.max(0, ((y + 3.5 - top) / k).floor()), py1 = math.min(h, ((y + 5.5 - top) / k).ceil());
+    if (py0 >= py1) continue;
+    for (var x = 0; x < n; x++) {
+      final px0 = math.max(0, ((x + 3.5 - left) / k).floor()), px1 = math.min(w, ((x + 5.5 - left) / k).ceil());
+      search:
+      for (var py = py0; py < py1; py++) {
+        for (var px = px0; px < px1; px++) {
+          if (rgba[(py * w + px) * 4 + 3] > 32) {
+            out.add(y * n + x);
+            break search;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /// [rows] are segno's modules ('0'/'1'), without the 4-module quiet zone.
+/// [clear]: modules left out around the logo (see [logoMask]).
 class QrPainter extends CustomPainter {
-  QrPainter(this.rows, this.dark, this.light, this.logo, {this.rounded = false});
+  QrPainter(this.rows, this.fill, this.light, this.logo, {this.rounded = false, this.clear = const {}});
   final List<String> rows;
-  final Color dark, light;
+  final QrFill fill;
+  final Color light;
   final ui.Image? logo;
   final bool rounded;
+  final Set<int> clear;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -319,20 +379,30 @@ class QrPainter extends CustomPainter {
     double e(int k) => (k * s / t).roundToDouble();
     final paint = Paint()..isAntiAlias = false;
     canvas.drawRect(Offset.zero & size, paint..color = light);
-    paint.color = dark;
     // Rounded dots: anti-aliased circles (the PNG export is a canvas too).
-    final dot = Paint()..color = dark;
+    final dot = Paint();
     final md = s / t;
+    final g = qrGradientGeometry(fill, n).map((v) => v * md).toList();
+    for (final p in [paint, dot]) {
+      p.color = fill.start;
+      if (fill.kind == QrFillKind.linear) {
+        p.shader = ui.Gradient.linear(Offset(g[0], g[1]), Offset(g[2], g[3]), [fill.start, fill.end]);
+      } else if (fill.kind == QrFillKind.radial) {
+        p.shader = ui.Gradient.radial(Offset(g[0], g[1]), g[2], [fill.start, fill.end]);
+      }
+    }
+    final noLogo = logo == null;
     for (var y = 0; y < n; y++) {
       final row = rows[y];
+      bool on(int x) => row.codeUnitAt(x) == 0x31 && (noLogo || !clear.contains(y * n + x));
       for (var x = 0; x < n; x++) {
-        if (row.codeUnitAt(x) != 0x31) continue;
+        if (!on(x)) continue;
         if (rounded && !_finder(x, y, n)) {
           canvas.drawOval(Rect.fromLTWH((x + 4) * md, (y + 4) * md, md, md), dot);
           continue;
         }
         var end = x;
-        while (end + 1 < n && row.codeUnitAt(end + 1) == 0x31 && (!rounded || _finder(end + 1, y, n))) {
+        while (end + 1 < n && on(end + 1) && (!rounded || _finder(end + 1, y, n))) {
           end++;
         }
         canvas.drawRect(Rect.fromLTRB(e(x + 4), e(y + 4), e(end + 5), e(y + 5)), paint);
@@ -341,11 +411,8 @@ class QrPainter extends CustomPainter {
     }
     final img = logo;
     if (img == null) return;
-    final m = s / t, box = 0.22 * n * m, c = Offset(s / 2, s / 2);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: c, width: box + 2 * m, height: box + 2 * m),
-            Radius.circular(m)),
-        Paint()..color = light);
+    // No pad: the background shows through around the logo's outline.
+    final box = 0.22 * n * md, c = Offset(s / 2, s / 2);
     final k = box / math.max(img.width, img.height);
     canvas.drawImageRect(
         img,
@@ -356,7 +423,7 @@ class QrPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(QrPainter o) =>
-      o.rows != rows || o.dark != dark || o.light != light || o.logo != logo || o.rounded != rounded;
+      o.rows != rows || o.fill != fill || o.light != light || o.logo != logo || o.rounded != rounded || o.clear != clear;
 }
 
 String _hex(Color c) =>
@@ -365,19 +432,22 @@ String _hex(Color c) =>
 String _num(double v) => v.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
 
 /// SVG per the shared spec: viewBox in modules (quiet zone included), one
-/// background rect, every dark module in ONE path, then the logo pad and image.
-String qrSvg(List<String> rows, Color dark, Color light, int size, {bool rounded = false, Uint8List? logoPng}) {
+/// background rect, every dark module in ONE path (a gradient via <defs>), then
+/// the logo image; the modules in [clear] are left out around it (no pad).
+String qrSvg(List<String> rows, QrFill fill, Color light, int size,
+    {bool rounded = false, Uint8List? logoPng, Set<int> clear = const {}}) {
   final n = rows.length, w = n + 8, d = StringBuffer();
   for (var y = 0; y < n; y++) {
     final row = rows[y];
+    bool on(int x) => row.codeUnitAt(x) == 0x31 && (logoPng == null || !clear.contains(y * n + x));
     for (var x = 0; x < n; x++) {
-      if (row.codeUnitAt(x) != 0x31) continue;
+      if (!on(x)) continue;
       if (rounded && !_finder(x, y, n)) {
         d.write('M${x + 4} ${_num(y + 4.5)} a .5 .5 0 1 0 1 0 a .5 .5 0 1 0 -1 0 z');
         continue;
       }
       var end = x;
-      while (end + 1 < n && row.codeUnitAt(end + 1) == 0x31 && (!rounded || _finder(end + 1, y, n))) {
+      while (end + 1 < n && on(end + 1) && (!rounded || _finder(end + 1, y, n))) {
         end++;
       }
       d.write('M${x + 4} ${y + 4} h ${end - x + 1} v 1 h -${end - x + 1} z');
@@ -385,16 +455,23 @@ String qrSvg(List<String> rows, Color dark, Color light, int size, {bool rounded
     }
   }
   final out = StringBuffer('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $w $w" width="$size" height="$size">')
-    ..write('<rect width="$w" height="$w" fill="${_hex(light)}"/>')
-    ..write('<path fill="${_hex(dark)}"${rounded ? '' : ' shape-rendering="crispEdges"'} d="$d"/>');
+    ..write('<rect width="$w" height="$w" fill="${_hex(light)}"/>');
+  if (fill.kind != QrFillKind.solid) {
+    final g = qrGradientGeometry(fill, n).map(_num).toList();
+    final (tag, at) = fill.kind == QrFillKind.linear
+        ? ('linearGradient', 'x1="${g[0]}" y1="${g[1]}" x2="${g[2]}" y2="${g[3]}"')
+        : ('radialGradient', 'cx="${g[0]}" cy="${g[1]}" r="${g[2]}"');
+    out.write('<defs><$tag id="qr-fill" gradientUnits="userSpaceOnUse" $at>'
+        '<stop offset="0" stop-color="${_hex(fill.start)}"/><stop offset="1" stop-color="${_hex(fill.end)}"/>'
+        '</$tag></defs>');
+  }
+  final paint = fill.kind == QrFillKind.solid ? _hex(fill.start) : 'url(#qr-fill)';
+  out.write('<path fill="$paint"${rounded ? '' : ' shape-rendering="crispEdges"'} d="$d"/>');
   if (logoPng != null) {
-    final box = 0.22 * n, pad = box + 2, c = w / 2;
-    out
-      ..write('<rect x="${_num(c - pad / 2)}" y="${_num(c - pad / 2)}" width="${_num(pad)}" height="${_num(pad)}" '
-          'rx="1" fill="${_hex(light)}"/>')
-      ..write('<image href="data:image/png;base64,${base64Encode(logoPng)}" x="${_num(c - box / 2)}" '
-          'y="${_num(c - box / 2)}" width="${_num(box)}" height="${_num(box)}" '
-          'preserveAspectRatio="xMidYMid meet"/>');
+    final box = 0.22 * n, c = w / 2;
+    out.write('<image href="data:image/png;base64,${base64Encode(logoPng)}" x="${_num(c - box / 2)}" '
+        'y="${_num(c - box / 2)}" width="${_num(box)}" height="${_num(box)}" '
+        'preserveAspectRatio="xMidYMid meet"/>');
   }
   return (out..write('</svg>')).toString();
 }
@@ -438,11 +515,17 @@ class _QrPageState extends State<QrPage> {
   bool _wifiHidden = false;
   bool _withLogo = true; // Videl logo (default) or none
   bool _rounded = false; // dot style: Square (default) or Rounded
-  Color _dark = const Color(0xFF2563EB);
+  Color _dark = const Color(0xFF2563EB); // solid colour, or the gradient's Start
+  Color _end = const Color(0xFF7C3AED);
+  QrFillKind _fillKind = QrFillKind.solid;
+  int _angle = 45;
   Color _light = Colors.white;
   int _size = 1024;
 
   ui.Image? _videlLogo;
+  Uint8List? _logoRgba; // the same 512 px bitmap, for logoMask
+  List<String>? _maskRows; // _mask was computed for these rows
+  Set<int> _mask = const {};
   List<String>? _rows;
   String _problem = ''; // under the preview: too long, failed
   Timer? _debounce;
@@ -498,7 +581,13 @@ class _QrPageState extends State<QrPage> {
     super.initState();
     rootBundle.load('assets/videl_logo.png').then((d) async {
       final img = await _decodeImage(d.buffer.asUint8List());
-      if (mounted) setState(() => _videlLogo = img);
+      final rgba = (await img.toByteData())!.buffer.asUint8List();
+      if (mounted) {
+        setState(() {
+          _videlLogo = img;
+          _logoRgba = rgba;
+        });
+      }
     });
   }
 
@@ -659,17 +748,23 @@ class _QrPageState extends State<QrPage> {
   }
 
   QrPainter? get _painter {
-    final rows = _rows;
-    return rows == null
-        ? null
-        : QrPainter(rows, _dark, _light, _withLogo ? _videlLogo : null, rounded: _rounded);
+    final rows = _rows, logo = _withLogo ? _videlLogo : null, rgba = _logoRgba;
+    if (rows == null) return null;
+    // Once per new code, not on every repaint while a colour is dragged.
+    if (logo != null && rgba != null && !identical(rows, _maskRows)) {
+      _maskRows = rows;
+      _mask = logoMask(rows.length, rgba, logo.width, logo.height);
+    }
+    return QrPainter(rows, QrFill(_dark, _fillKind, _end, _angle), _light, logo,
+        rounded: _rounded, clear: logo == null ? const {} : _mask);
   }
 
   Future<Uint8List> _bytes(QrPainter painter, bool svg) async {
     if (!svg) return qrPng(painter, _size);
     final logo = painter.logo;
     final png = logo == null ? null : (await logo.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-    return utf8.encode(qrSvg(painter.rows, _dark, _light, _size, rounded: _rounded, logoPng: png));
+    return utf8.encode(
+        qrSvg(painter.rows, painter.fill, _light, _size, rounded: _rounded, logoPng: png, clear: painter.clear));
   }
 
   Future<void> _save({bool svg = false}) async {
@@ -721,22 +816,46 @@ class _QrPageState extends State<QrPage> {
     }
   }
 
+  /// Live: the code (page and a small copy in the dialog, which covers the page
+  /// preview) follows the picker while dragging; Cancel puts the old colour back.
   Future<void> _pickColor(String title, Color current, ValueChanged<Color> onPicked) async {
-    var picked = current;
+    // ColorPicker resets to pickerHsvColor on every rebuild: keep it current.
+    var hsv = HSVColor.fromColor(current);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: VidelColors.surface,
         title: Text(title),
         content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: current,
-            onColorChanged: (c) => picked = c,
-            paletteType: PaletteType.hsvWithHue,
-            enableAlpha: false,
-            labelTypes: const [],
-            hexInputBar: true,
-            displayThumbColor: true,
+          child: StatefulBuilder(
+            builder: (ctx, setDialog) {
+              final painter = _painter;
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                if (painter != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox.square(dimension: 96, child: CustomPaint(painter: painter)),
+                    ),
+                  ),
+                ColorPicker(
+                  pickerColor: current,
+                  pickerHsvColor: hsv,
+                  onColorChanged: (_) {},
+                  onHsvColorChanged: (h) {
+                    hsv = h;
+                    setState(() => onPicked(h.toColor()));
+                    setDialog(() {});
+                  },
+                  paletteType: PaletteType.hsvWithHue,
+                  enableAlpha: false,
+                  labelTypes: const [],
+                  hexInputBar: true,
+                  displayThumbColor: true,
+                ),
+              ]);
+            },
           ),
         ),
         actions: [
@@ -745,7 +864,7 @@ class _QrPageState extends State<QrPage> {
         ],
       ),
     );
-    if (ok == true && mounted) setState(() => onPicked(picked));
+    if (ok != true && mounted) setState(() => onPicked(current));
   }
 
   // ── UI ──────────────────────────────────────────────────────────────────────
@@ -1041,6 +1160,7 @@ class _QrPageState extends State<QrPage> {
             _field('to', 'Email address', type: TextInputType.emailAddress),
             _field('subject', 'Subject'),
             _field('body', 'Message', maxLines: 5),
+            const Text(msgEmailHint, style: TextStyle(color: VidelColors.textSecondary, fontSize: 12)),
           ]),
         _Mode.sms => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _field('number', 'Phone number', type: TextInputType.phone),
@@ -1058,12 +1178,36 @@ class _QrPageState extends State<QrPage> {
         setState(() => _rounded = r);
         _refresh();
       }),
-      _label('Colours'),
-      Row(children: [
-        _swatch('Code colour', _dark, (c) => _dark = c),
-        _swatch('Background', _light, (c) => _light = c),
-      ]),
-      if (lowContrast(_dark, _light))
+      _label('Code colour'),
+      _chips([(QrFillKind.solid, 'Solid'), (QrFillKind.linear, 'Linear'), (QrFillKind.radial, 'Radial')], _fillKind,
+          (k) => setState(() => _fillKind = k)),
+      const SizedBox(height: 8),
+      if (_fillKind == QrFillKind.solid)
+        Row(children: [
+          _swatch('Code colour', _dark, (c) => _dark = c),
+          _swatch('Background', _light, (c) => _light = c),
+        ])
+      else ...[
+        Row(children: [
+          _swatch('Start', _dark, (c) => _dark = c),
+          _swatch('End', _end, (c) => _end = c),
+        ]),
+        if (_fillKind == QrFillKind.linear)
+          Row(children: [
+            const Text('Angle'),
+            Expanded(
+              child: Slider(
+                value: _angle.toDouble(),
+                max: 359,
+                divisions: 359,
+                onChanged: (v) => setState(() => _angle = v.round()),
+              ),
+            ),
+            SizedBox(width: 40, child: Text('$_angle°', textAlign: TextAlign.end)),
+          ]),
+        Row(children: [_swatch('Background', _light, (c) => _light = c), const Spacer()]),
+      ],
+      if (fillLowContrast(QrFill(_dark, _fillKind, _end), _light))
         const Padding(
           padding: EdgeInsets.only(top: 6),
           child: Text(msgLowContrast, style: TextStyle(color: VidelColors.warning, fontSize: 12)),

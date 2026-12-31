@@ -54,7 +54,7 @@ All builds are on the [Releases](https://github.com/darknessth22/media-utilities
 
 **Images**
 - Image Editor with reusable presets, Frame Grabber, Hex Palette, Pixel Art
-- QR Generator: a QR code for text, a link, a Wi-Fi login, a contact card, an email, an SMS or an image, in your colours, with square or rounded dots and the Videl logo in the middle or no logo; save as PNG or SVG. Read mode decodes codes from an image file, a drop, a paste or a box dragged on the screen, offline, with actions that fit the code (open link, copy Wi-Fi password). An image is uploaded only when you press Upload (after a notice), with its EXIF and location data removed first, and is deleted from Videl's server after 30 days or sooner through its delete link
+- QR Generator: a QR code for text, a link, a Wi-Fi login, a contact card, an email, an SMS or an image, in one colour or a linear or radial gradient, with square or rounded dots and the Videl logo in the middle or no logo; save as PNG or SVG. Read mode decodes codes from an image file, a drop, a paste or a box dragged on the screen, offline, with actions that fit the code (open link, copy Wi-Fi password). An image is uploaded only when you press Upload (after a notice), with its EXIF and location data removed first, and is deleted from Videl's server after 30 days or sooner through its delete link
 
 **Documents**
 - Document Convert (PDF, DOCX, PPTX and Markdown, with a Markdown viewer)

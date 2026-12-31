@@ -18,9 +18,9 @@ from PIL import Image
 from PySide6.QtCore import QBuffer, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFrame, QGridLayout,
+    QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
-    QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from core import qr_code
@@ -34,6 +34,7 @@ _AREAS = ("create", "read")
 _MODES = ("text", "link", "wifi", "contact", "email", "sms", "image")
 _LOGOS = ("videl", "none")
 _DOTS = ("square", "rounded")
+_FILLS = ("solid", "linear", "radial")
 _SECURITY = ("WPA", "WEP", "nopass")
 _CONTACT = ("first", "last", "phone", "email", "company", "title", "website", "address")
 _IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.webp *.gif *.bmp *.heic *.heif *.tif *.tiff)"
@@ -137,8 +138,7 @@ class QrSection(QScrollArea):
     def __init__(self, settings, parent=None) -> None:
         super().__init__(parent)
         self._settings = settings
-        self._dark = qr_code.DEFAULT_DARK
-        self._light = qr_code.DEFAULT_LIGHT
+        self._colours = self._default_colours()
         self._image_path: str | None = None
         self._upload: dict | None = None        # server reply for the current image
         self._videl_logo = Image.open(resource_path("assets", "videl_logo.png"))
@@ -147,6 +147,10 @@ class QrSection(QScrollArea):
         self._last_output: str | None = None
         self._decoded: list[str] | None = None  # last Read result (None = nothing read yet)
         self._region_selector = None
+        self._timer = QTimer(self)          # preview redraw, debounced
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(120)
+        self._timer.timeout.connect(self._render_preview)
 
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -175,10 +179,6 @@ class QrSection(QScrollArea):
         layout.addWidget(self._read_card)
         self.setWidget(content)
 
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(120)
-        self._timer.timeout.connect(self._render_preview)
         self.retranslate_ui()
         self._on_mode_changed()
         self._on_area_changed()
@@ -259,6 +259,8 @@ class QrSection(QScrollArea):
         g.addWidget(self._email_to, 0, 0)
         g.addWidget(self._email_subject, 0, 1)
         g.addWidget(self._email_body, 1, 0, 1, 2)
+        self._email_hint = _muted()
+        g.addWidget(self._email_hint, 2, 0, 1, 2)
         lay.addWidget(self._email_box)
 
         # SMS
@@ -315,38 +317,65 @@ class QrSection(QScrollArea):
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(10)
+        self._swatches: dict[str, QPushButton] = {}
+        for which in ("dark", "light", "start", "end"):
+            btn = QPushButton()
+            btn.setFixedSize(64, 26)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, w=which: self._pick_colour(w))
+            self._swatches[which] = btn
+
+        # Code colour: Solid shows one swatch; Linear/Radial show Start and End (+ Angle).
         self._lbl_dark = QLabel()
-        self._dark_btn = QPushButton()
-        self._dark_btn.setFixedSize(64, 26)
-        self._dark_btn.clicked.connect(lambda: self._pick_colour("dark"))
-        self._lbl_light = QLabel()
-        self._light_btn = QPushButton()
-        self._light_btn.setFixedSize(64, 26)
-        self._light_btn.clicked.connect(lambda: self._pick_colour("light"))
-        self._reset_btn = _browse_btn(self._reset_colours)
+        fill_track, self._fill_group, self._fill_btns = _segmented(len(_FILLS), self)
+        self._fill_group.idClicked.connect(self._on_fill_changed)
         grid.addWidget(self._lbl_dark, 0, 0)
-        grid.addWidget(self._dark_btn, 0, 1)
-        grid.addWidget(self._lbl_light, 1, 0)
-        grid.addWidget(self._light_btn, 1, 1)
-        grid.addWidget(self._reset_btn, 0, 2, 2, 1, Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(fill_track, 0, 1, 1, 2, Qt.AlignmentFlag.AlignLeft)
+        colours = QHBoxLayout()
+        colours.setSpacing(8)
+        colours.addWidget(self._swatches["dark"])
+        self._lbl_start, self._lbl_end, self._lbl_angle = QLabel(), QLabel(), QLabel()
+        for w in (self._lbl_start, self._swatches["start"], self._lbl_end, self._swatches["end"]):
+            colours.addWidget(w)
+        colours.addSpacing(10)
+        self._angle_slider = QSlider(Qt.Orientation.Horizontal)
+        self._angle_slider.setRange(0, 359)
+        self._angle_slider.setFixedWidth(140)
+        self._angle_spin = QSpinBox()
+        self._angle_spin.setRange(0, 359)
+        self._angle_spin.setSuffix("\u00b0")
+        self._angle_slider.valueChanged.connect(self._angle_spin.setValue)
+        self._angle_spin.valueChanged.connect(self._angle_slider.setValue)
+        self._angle_spin.valueChanged.connect(self._schedule_soon)
+        self._angle_spin.setValue(qr_code.DEFAULT_ANGLE)
+        for w in (self._lbl_angle, self._angle_slider, self._angle_spin):
+            colours.addWidget(w)
+        colours.addStretch(1)
+        grid.addLayout(colours, 1, 1, 1, 3)
+
+        self._lbl_light = QLabel()
+        self._reset_btn = _browse_btn(self._reset_colours)
+        grid.addWidget(self._lbl_light, 2, 0)
+        grid.addWidget(self._swatches["light"], 2, 1)
+        grid.addWidget(self._reset_btn, 2, 2, Qt.AlignmentFlag.AlignLeft)
 
         self._lbl_logo = QLabel()
         logo_track, self._logo_group, self._logo_btns = _segmented(len(_LOGOS), self)
         self._logo_group.idClicked.connect(self._schedule)
-        grid.addWidget(self._lbl_logo, 2, 0)
-        grid.addWidget(logo_track, 2, 1, 1, 2, Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(self._lbl_logo, 3, 0)
+        grid.addWidget(logo_track, 3, 1, 1, 2, Qt.AlignmentFlag.AlignLeft)
         self._lbl_dots = QLabel()
         dots_track, self._dots_group, self._dots_btns = _segmented(len(_DOTS), self)
         self._dots_group.idClicked.connect(self._schedule)
-        grid.addWidget(self._lbl_dots, 3, 0)
-        grid.addWidget(dots_track, 3, 1, 1, 2, Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(self._lbl_dots, 4, 0)
+        grid.addWidget(dots_track, 4, 1, 1, 2, Qt.AlignmentFlag.AlignLeft)
         grid.setColumnStretch(3, 1)
         lay.addLayout(grid)
 
         self._contrast_warn = _muted()
         self._contrast_warn.setStyleSheet("font-size: 12px; color: #F59E0B;")
         lay.addWidget(self._contrast_warn)
-        self._paint_swatches()
+        self._on_fill_changed()
         return card
 
     def _build_preview_card(self) -> QFrame:
@@ -453,21 +482,41 @@ class QrSection(QScrollArea):
     def _rounded(self) -> bool:
         return _DOTS[max(0, self._dots_group.checkedId())] == "rounded"
 
+    def _gradient(self) -> qr_code.Gradient | None:
+        kind = _FILLS[max(0, self._fill_group.checkedId())]
+        if kind == "solid":
+            return None
+        c = self._colours
+        return qr_code.Gradient(kind, c["start"], c["end"], self._angle_spin.value())
+
+    def _look(self) -> dict:
+        """Keyword arguments shared by render and to_svg."""
+        return {"dark": self._colours["dark"], "light": self._colours["light"], "logo": self._logo(),
+                "rounded": self._rounded(), "gradient": self._gradient()}
+
     def _render(self, size: int) -> Image.Image | None:
         """The code, or None when there's nothing to draw."""
         text = self._payload()
         if not text.strip():
             return None
-        return qr_code.render(text, size, self._dark, self._light, self._logo(), self._rounded())
+        return qr_code.render(text, size, **self._look())
 
     def _schedule(self, *_args) -> None:
         self._timer.start()
+
+    def _schedule_soon(self, *_args) -> None:
+        """Throttle, not debounce: a colour or angle drag redraws every 120 ms while it moves."""
+        if not self._timer.isActive():
+            self._timer.start()
 
     def _render_preview(self) -> None:
         self._open_btn.setVisible(False)
         self._wifi_pass.setEnabled(_SECURITY[self._wifi_sec.currentIndex()] != "nopass")
         try:
-            img = self._render(512)
+            # Render at the preview's real pixel size, so nothing is rescaled
+            # (a rescale made the logo edge jagged with square dots).
+            dpr = self._preview.devicePixelRatioF()
+            img = self._render(round(300 * dpr))
         except qr_code.QrTooLong:
             img = None
             self._preview.setPixmap(QPixmap())
@@ -477,10 +526,9 @@ class QrSection(QScrollArea):
                 self._preview.setPixmap(QPixmap())
                 self._preview.setText(self._empty_hint())
             else:
-                smooth = Qt.TransformationMode.SmoothTransformation if self._rounded() \
-                    else Qt.TransformationMode.FastTransformation
-                self._preview.setPixmap(QPixmap.fromImage(_to_qimage(img)).scaled(
-                    300, 300, Qt.AspectRatioMode.KeepAspectRatio, smooth))
+                pix = QPixmap.fromImage(_to_qimage(img))
+                pix.setDevicePixelRatio(dpr)
+                self._preview.setPixmap(pix)
         self._copy_btn.setEnabled(img is not None)
         self._svg_btn.setEnabled(img is not None)
 
@@ -577,27 +625,51 @@ class QrSection(QScrollArea):
 
     # ── Look ─────────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _default_colours() -> dict[str, str]:
+        return {"dark": qr_code.DEFAULT_DARK, "light": qr_code.DEFAULT_LIGHT,
+                "start": qr_code.DEFAULT_START, "end": qr_code.DEFAULT_END}
+
     def _paint_swatches(self) -> None:
-        for btn, colour in ((self._dark_btn, self._dark), (self._light_btn, self._light)):
+        for which, btn in self._swatches.items():
+            colour = self._colours[which]
             btn.setStyleSheet(f"background: {colour}; border: 1px solid #888; border-radius: 6px;")
             btn.setToolTip(colour)
-        self._contrast_warn.setVisible(qr_code.hard_to_scan(self._dark, self._light))
+        self._contrast_warn.setVisible(
+            qr_code.hard_to_scan(self._colours["dark"], self._colours["light"], self._gradient()))
 
-    def _pick_colour(self, which: str) -> None:
-        current = self._dark if which == "dark" else self._light
-        label = self._lbl_dark.text() if which == "dark" else self._lbl_light.text()
-        c = QColorDialog.getColor(QColor(current), self, label)
-        if not c.isValid():
-            return
-        if which == "dark":
-            self._dark = c.name().upper()
-        else:
-            self._light = c.name().upper()
+    def _on_fill_changed(self, *_args) -> None:
+        kind = _FILLS[max(0, self._fill_group.checkedId())]
+        self._swatches["dark"].setVisible(kind == "solid")
+        for w in (self._lbl_start, self._swatches["start"], self._lbl_end, self._swatches["end"]):
+            w.setVisible(kind != "solid")
+        for w in (self._lbl_angle, self._angle_slider, self._angle_spin):
+            w.setVisible(kind == "linear")
         self._paint_swatches()
         self._schedule()
 
+    def _set_colour(self, which: str, colour: str) -> None:
+        if self._colours[which] != colour:
+            self._colours[which] = colour
+            self._paint_swatches()
+            self._schedule_soon()
+
+    def _pick_colour(self, which: str) -> None:
+        """The code redraws live while the user drags in the dialog; Cancel puts the old colour back."""
+        old = self._colours[which]
+        label = {"dark": self._lbl_dark, "light": self._lbl_light,
+                 "start": self._lbl_start, "end": self._lbl_end}[which].text()
+        dlg = QColorDialog(QColor(old), self)
+        dlg.setWindowTitle(label)
+        dlg.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog)  # native one sends no live changes
+        dlg.currentColorChanged.connect(lambda c: self._set_colour(which, c.name().upper()))
+        accepted = dlg.exec() == QDialog.DialogCode.Accepted
+        self._set_colour(which, dlg.currentColor().name().upper() if accepted else old)
+        dlg.deleteLater()
+
     def _reset_colours(self) -> None:
-        self._dark, self._light = qr_code.DEFAULT_DARK, qr_code.DEFAULT_LIGHT
+        self._colours = self._default_colours()
+        self._angle_spin.setValue(qr_code.DEFAULT_ANGLE)
         self._paint_swatches()
         self._schedule()
 
@@ -651,8 +723,7 @@ class QrSection(QScrollArea):
             self.status_message.emit(self._empty_hint(), True)
             return
         try:
-            svg = qr_code.to_svg(text, self._size_combo.currentData(), self._dark,
-                                 self._light, self._logo(), self._rounded())
+            svg = qr_code.to_svg(text, self._size_combo.currentData(), **self._look())
         except qr_code.QrTooLong:
             self.status_message.emit(tr("qr_too_long"), True)
             return
@@ -845,6 +916,7 @@ class QrSection(QScrollArea):
         self._email_to.setPlaceholderText(tr("qr_email_to"))
         self._email_subject.setPlaceholderText(tr("qr_email_subject"))
         self._email_body.setPlaceholderText(tr("qr_message"))
+        self._email_hint.setText(tr("qr_email_hint"))
         self._sms_number.setPlaceholderText(tr("qr_sms_number"))
         self._sms_body.setPlaceholderText(tr("qr_message"))
         if not self._image_path:
@@ -858,6 +930,11 @@ class QrSection(QScrollArea):
         self._hdr_look.setText(tr("qr_hdr_look"))
         self._lbl_dark.setText(tr("qr_colour_code"))
         self._lbl_light.setText(tr("qr_colour_bg"))
+        for btn, k in zip(self._fill_btns, _FILLS):
+            btn.setText(tr(f"qr_fill_{k}"))
+        self._lbl_start.setText(tr("qr_grad_start"))
+        self._lbl_end.setText(tr("qr_grad_end"))
+        self._lbl_angle.setText(tr("qr_grad_angle"))
         self._reset_btn.setText(tr("qr_reset_colours"))
         self._lbl_logo.setText(tr("qr_logo"))
         for btn, k in zip(self._logo_btns, _LOGOS):

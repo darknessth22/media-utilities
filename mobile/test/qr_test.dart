@@ -74,22 +74,81 @@ void main() {
         throwsA(isA<QrUploadError>().having(qrUploadMessage, 'message', msgTooLarge)));
   });
 
-  test('QrPainter exports a pixel-exact PNG with the logo pad cleared', () async {
+  test('QrPainter exports a pixel-exact PNG, modules touching the logo cleared', () async {
     // 21x21 all dark; at 29 modules * 4 px = 116 px every module is 4 px.
     final rec = ui.PictureRecorder();
     Canvas(rec).drawRect(const Rect.fromLTWH(0, 0, 10, 10), Paint()..color = const Color(0xFFFF0000));
     final logo = await rec.endRecording().toImage(10, 10);
+    final rgba = (await logo.toByteData())!.buffer.asUint8List();
     final rows = List.filled(21, '1' * 21);
-    final png = await qrPng(QrPainter(rows, Colors.black, Colors.white, logo), 116);
+    final clear = logoMask(21, rgba, 10, 10);
+    final png = await qrPng(QrPainter(rows, const QrFill(Colors.black), Colors.white, logo, clear: clear), 116);
     final img = await decodeImageFromList(png);
     final data = (await img.toByteData())!;
     int r(int x, int y) => data.getUint8((y * 116 + x) * 4);
     int g(int x, int y) => data.getUint8((y * 116 + x) * 4 + 1);
     expect(r(15, 15), 255); // quiet zone (4 modules = 16 px)
     expect(r(16, 16), 0); // first module, sharp edge
-    expect(r(40, 58), 0); // a module left of the logo pad
-    expect(g(46, 58), 255); // pad: box 18.5 px + 1 module each side, background colour
+    // Logo 48.76..67.24 px; module 7 (44..48 px) grown by half a module reaches it, module 6 doesn't.
+    expect(r(42, 58), 0);
+    expect(g(46, 58), 255); // cleared to the background colour
     expect((r(58, 58), g(58, 58)), (255, 0)); // the logo itself
+  });
+
+  // ── Version 3 ──
+
+  test('logoMask clears only the modules whose grown cell touches the shape', () {
+    // 10x10 logo, transparent except pixel (0, 0); alpha 32 does not count.
+    final rgba = Uint8List(400);
+    rgba[3] = 255;
+    rgba[(5 * 10 + 5) * 4 + 3] = 32;
+    // n = 21: logo 12.19..16.81 modules, 0.462 per pixel; pixel 0 spans 12.19..12.652.
+    // Module x spans x+4..x+5, grown x+3.5..x+5.5: overlaps for x = 7, 8, 9.
+    expect(logoMask(21, rgba, 10, 10), {for (final y in [7, 8, 9]) for (final x in [7, 8, 9]) y * 21 + x});
+    expect(logoMask(21, Uint8List(400), 10, 10), isEmpty);
+  });
+
+  test('SVG gradient: defs with userSpaceOnUse and the spec geometry', () {
+    final rows = List.filled(21, '1' * 21);
+    const a = Color(0xFF2563EB), b = Color(0xFF7C3AED);
+    // n = 21: c = 14.5; angle 45: d = 10.5 * (cos + sin), points (4, 4) and (25, 25).
+    final lin = qrSvg(rows, const QrFill(a, QrFillKind.linear, b, 45), Colors.white, 512);
+    expect(lin, contains('<defs><linearGradient id="qr-fill" gradientUnits="userSpaceOnUse" '
+        'x1="4" y1="4" x2="25" y2="25"><stop offset="0" stop-color="#2563eb"/>'
+        '<stop offset="1" stop-color="#7c3aed"/></linearGradient></defs>'));
+    expect(lin, contains('<path fill="url(#qr-fill)" shape-rendering="crispEdges" d="'));
+    // angle 90: top to bottom, d = 10.5.
+    expect(qrSvg(rows, const QrFill(a, QrFillKind.linear, b, 90), Colors.white, 512),
+        contains('x1="14.5" y1="4" x2="14.5" y2="25"'));
+    // radial: centre (c, c), r = 10.5 * sqrt(2).
+    expect(qrSvg(rows, const QrFill(a, QrFillKind.radial, b), Colors.white, 512),
+        contains('<radialGradient id="qr-fill" gradientUnits="userSpaceOnUse" cx="14.5" cy="14.5" r="14.849">'));
+    final solid = qrSvg(rows, const QrFill(a), Colors.white, 512);
+    expect(solid, isNot(contains('<defs')));
+    expect(solid, contains('<path fill="#2563eb"'));
+  });
+
+  test('contrast warning checks both gradient colours', () {
+    const blue = Color(0xFF2563EB), purple = Color(0xFF7C3AED), pale = Color(0xFFFFEB3B);
+    expect(fillLowContrast(const QrFill(blue, QrFillKind.linear, purple), Colors.white), isFalse);
+    expect(fillLowContrast(const QrFill(blue, QrFillKind.linear, pale), Colors.white), isTrue);
+    expect(fillLowContrast(const QrFill(pale, QrFillKind.radial, blue), Colors.white), isTrue);
+    expect(fillLowContrast(const QrFill(blue, QrFillKind.solid, pale), Colors.white), isFalse); // End unused
+  });
+
+  test('QrPainter linear gradient varies across the code', () async {
+    final rows = List.filled(21, '1' * 21);
+    const fill = QrFill(Color(0xFFFF0000), QrFillKind.linear, Color(0xFF0000FF), 0);
+    final png = await qrPng(QrPainter(rows, fill, Colors.white, null), 290);
+    final data = (await (await decodeImageFromList(png)).toByteData())!;
+    (int, int) rb(int x) => (data.getUint8((145 * 290 + x) * 4), data.getUint8((145 * 290 + x) * 4 + 2));
+    final (l, m, r) = (rb(42), rb(145), rb(248)); // first, middle, last module (10 px each)
+    expect(l.$1, greaterThan(230));
+    expect(l.$2, lessThan(25));
+    expect(r.$1, lessThan(25));
+    expect(r.$2, greaterThan(230));
+    expect(m.$1, inInclusiveRange(100, 155));
+    expect(m.$2, inInclusiveRange(100, 155));
   });
 
   // ── Version 2 ──
@@ -139,7 +198,7 @@ void main() {
 
   test('SVG: viewBox with quiet zone, one background rect, one path', () {
     final rows = ['1101', '0110', '0000', '1001'];
-    final svg = qrSvg(rows, const Color(0xFF2563EB), Colors.white, 1024);
+    final svg = qrSvg(rows, const QrFill(Color(0xFF2563EB)), Colors.white, 1024);
     expect(svg, startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="1024" height="1024">'));
     expect(svg, contains('<rect width="12" height="12" fill="#ffffff"/>'));
     expect('<path'.allMatches(svg).length, 1);
@@ -150,15 +209,18 @@ void main() {
     expect(svg, isNot(contains('<image')));
   });
 
-  test('SVG rounded: finders stay squares, other modules are arcs, logo pad + image', () {
+  test('SVG rounded: finders stay squares, other modules are arcs, logo image without a pad', () {
     final rows = List.generate(21, (_) => '1' * 21);
-    final svg = qrSvg(rows, Colors.black, Colors.white, 512, rounded: true, logoPng: Uint8List.fromList([1, 2, 3]));
+    final svg = qrSvg(rows, const QrFill(Colors.black), Colors.white, 512,
+        rounded: true, logoPng: Uint8List.fromList([1, 2, 3]), clear: {10 * 21 + 10});
     expect('<path'.allMatches(svg).length, 1);
     expect(svg, isNot(contains('crispEdges')));
     expect(svg, contains('d="M4 4 h 7 v 1 h -7 zM11 4.5 a .5 .5 0 1 0 1 0 a .5 .5 0 1 0 -1 0 z'));
     expect(svg, contains('M18 4 h 7 v 1 h -7 z')); // top-right finder row
-    // 21 modules: box 4.62, pad 6.62 centred in 29.
-    expect(svg, contains('<rect x="11.19" y="11.19" width="6.62" height="6.62" rx="1" fill="#ffffff"/>'));
+    expect('<rect'.allMatches(svg).length, 1); // only the background
+    expect(svg, contains('M13 14.5 a')); // module (9, 10) drawn
+    expect(svg, isNot(contains('M14 14.5 a'))); // module (10, 10) cleared
+    // 21 modules: box 4.62 centred in 29.
     expect(svg, contains('<image href="data:image/png;base64,AQID" x="12.19" y="12.19" width="4.62" height="4.62" '
         'preserveAspectRatio="xMidYMid meet"/>'));
   });
@@ -189,7 +251,7 @@ void main() {
   test('QrPainter rounded draws circles but keeps finders square', () async {
     final rows = List.filled(21, '1' * 21);
     // 29 modules * 20 px: module (x, y) starts at (x + 4) * 20.
-    final png = await qrPng(QrPainter(rows, Colors.black, Colors.white, null, rounded: true), 580);
+    final png = await qrPng(QrPainter(rows, const QrFill(Colors.black), Colors.white, null, rounded: true), 580);
     final data = (await (await decodeImageFromList(png)).toByteData())!;
     int r(int x, int y) => data.getUint8((y * 580 + x) * 4);
     expect(r(80, 80), 0); // finder corner: square

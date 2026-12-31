@@ -932,7 +932,7 @@ _TUTORIAL_DATA_EN = [
             "Under Create, choose Text, Link, Wi-Fi, Contact, Email, SMS or Image.",
             "Fill in the fields. The preview updates as you type.",
             "For an image, click Browse, read the notice, then click Upload image. The code opens the image on any phone.",
-            "Under Look, pick the code colour, the background, the logo and square or rounded dots.",
+            "Under Look, pick the code colour (one colour, or a Linear or Radial gradient with a Start and End colour), the background, the logo and square or rounded dots. The preview changes while you drag in the colour picker.",
             "Pick a size and click Save PNG, Save SVG for print work, or Copy image to paste it somewhere.",
             "To read a code, switch to Read and open, drop or paste a picture (Ctrl+V), or click Pick from Screen and drag a box around a code.",
         ],
@@ -943,6 +943,7 @@ _TUTORIAL_DATA_EN = [
             "Square dots scan most reliably. Use rounded dots for looks, and test the code with a phone.",
             "Keep a dark code colour on a light background. Videl warns you when a colour pair may not scan.",
             "A link without https:// gets it added, so phones open it as a web page.",
+            "Some phone cameras open only the address of an Email code. Scanner apps and Google Lens usually fill the subject and message too.",
         ],
     },
 ]
@@ -1859,7 +1860,7 @@ _TUTORIAL_DATA_AR = [
             "من إنشاء، اختر نص أو رابط أو Wi-Fi أو جهة اتصال أو بريد أو رسالة SMS أو صورة.",
             "املأ الحقول. تتحدّث المعاينة أثناء الكتابة.",
             "للصورة، انقر تصفح واقرأ التنبيه ثم انقر رفع الصورة. يفتح الرمز الصورة على أي هاتف.",
-            "من المظهر، اختر لون الرمز والخلفية والشعار والنقاط المربعة أو الدائرية.",
+            "من المظهر، اختر لون الرمز (لون واحد، أو تدرّج خطي أو شعاعي بلون بداية ولون نهاية) والخلفية والشعار والنقاط المربعة أو الدائرية. تتغيّر المعاينة أثناء السحب في منتقي الألوان.",
             "اختر الحجم وانقر حفظ PNG، أو حفظ SVG للطباعة، أو نسخ الصورة للصقها في مكان آخر.",
             "لقراءة رمز، انتقل إلى قراءة وافتح صورة أو أفلتها أو الصقها (Ctrl+V)، أو انقر «التقاط من الشاشة» واسحب مربعاً حول الرمز.",
         ],
@@ -1870,6 +1871,7 @@ _TUTORIAL_DATA_AR = [
             "النقاط المربعة هي الأسهل قراءة. استخدم الدائرية للمظهر، وجرّب الرمز بهاتف.",
             "استخدم لونًا داكنًا للرمز على خلفية فاتحة. ينبّهك Videl إذا كان زوج الألوان قد لا يُقرأ.",
             "الرابط بدون https:// تُضاف إليه، لتفتحه الهواتف كصفحة ويب.",
+            "بعض كاميرات الهواتف تفتح العنوان فقط من رمز البريد. تطبيقات المسح وعدسة Google تملأ عادةً الموضوع والرسالة أيضاً.",
         ],
     },
 ]
