@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.4.8",
+    "date": "2026-12-31",
+    "en": [
+      "QR Generator: the code colour can be a gradient (linear at any angle, or radial from the centre), in PNG and SVG.",
+      "QR Generator: the Videl logo no longer sits on a white square. The dots stop just around the logo, so your background colour shows right up to it.",
+      "QR Generator: the code changes live while you pick a colour, and Cancel puts the old colour back.",
+      "QR Generator: Email mode explains that some phone cameras open only the address; Google Lens and scanner apps fill in the subject and message too."
+    ]
+  },
+  {
     "version": "5.4.7",
     "date": "2026-12-31",
     "en": [
