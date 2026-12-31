@@ -152,12 +152,14 @@ PAGES = [
        "Resizing lowers the number of pixels. To make the file smaller without changing its size, use Compress video.")]),
     ("merge-pdf", "pdf-merge", "pdf", "Merge PDF files",
      "Merge PDF Files Online, Free and Without Uploading | Videl",
-     "Combine several PDFs into one file, in the order you choose. Free, no sign-up, and your documents never leave your device.",
-     ["Add two or more PDF files.",
-      "Put them in the order you want.",
+     "Combine several PDFs into one file, in the order you choose. Add JPG, PNG or WebP images too: each becomes a page. Free, no sign-up, and your documents never leave your device.",
+     ["Add two or more PDF files or images.",
+      "Put them in the order you want: drag the tiles in the grid view, or use the arrows.",
       "Save the merged PDF."],
      [("Is it safe for private documents?",
-       "Yes. The files are combined on your device and are never sent anywhere.")]),
+       "Yes. The files are combined on your device and are never sent anywhere."),
+      ("Can I add images to the PDF?",
+       "Yes. Mix JPG, PNG, WebP, GIF or BMP images with your PDFs in any order. Each image becomes one page the size of the image.")]),
     ("split-pdf", "pdf-split", "pdf", "Split a PDF",
      "Split PDF Online: Extract Pages for Free | Videl",
      "Take out the pages you need, or save every page as its own PDF. Free and private: the PDF never leaves your device.",
@@ -249,6 +251,24 @@ PAGES = [
       "Choose how many colours you want.",
       "Click a colour to copy its hex code, or save the palette."],
      []),
+    ("qr-code-generator", "qr", "qr", "QR code generator",
+     "Free QR Code Generator and Reader: Wi-Fi, Contact, SVG | Videl",
+     "Make a QR code for a link, text, Wi-Fi, a contact, an email, an SMS or an image, in your colours. Save PNG or SVG, or read a code from a picture. Free.",
+     ["Choose Text, Link, Wi-Fi, Contact, Email, SMS or Image, and fill in the details.",
+      "Choose square or rounded dots, the Videl logo or none, and the colours of the code and background.",
+      "Choose the size and save a PNG or an SVG, or copy the image. To read a code instead, open Read and drop, paste or choose a picture of it."],
+     [("Can I make a QR code for my Wi-Fi?",
+       "Yes. Choose Wi-Fi, type the network name and password and pick the security. Guests scan the code to join without typing the password."),
+      ("Can I make a QR code for a contact card or an email?",
+       "Yes. Contact makes a vCard that phones offer to save to the address book. Email opens a new message with the address, subject and text filled in, and SMS opens a text message to the number."),
+      ("Can I read a QR code from a screenshot or photo?",
+       "Yes. Open Read and drop, paste or choose the picture. The code is decoded in your browser, and you can open the link, copy the text or copy a Wi-Fi password."),
+      ("Can I get an SVG for print?",
+       "Yes. Save SVG gives a vector file that stays sharp at any size, for flyers and posters."),
+      ("Can I make a QR code for a photo?",
+       "Yes. Choose Image and upload it. The code opens the image in the phone's browser. Its location and camera details are removed before upload, and it is deleted from the server automatically after 30 days. You can delete it sooner with Delete from server, or later with the delete link."),
+      ("Will a coloured QR code still scan?",
+       "Yes, as long as the code is clearly darker than its background. Videl warns you when the colours are too close for some phones.")]),
 ]
 
 
@@ -280,6 +300,7 @@ HOW = {
     "webp-to-jpg": "How to convert WebP to JPG",
     "pixel-art-maker": "How to turn a photo into pixel art",
     "color-palette-generator": "How to get a colour palette from an image",
+    "qr-code-generator": "How to make a QR code",
 }
 assert set(HOW) == {p[0] for p in PAGES}
 
@@ -289,6 +310,11 @@ def esc(s: str) -> str:
 
 
 def faq(engine: str, extra: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    if engine == "qr":   # free and not counted; only an Image code uploads anything, after the user confirms
+        return extra + [
+            ("Is it free?", "Yes. QR codes don't count toward the 10 free jobs a day. There is no sign-up and no watermark."),
+            ("Is anything uploaded?", "Codes are made and read on your device. Only an image for an Image code is uploaded, after you confirm, so the code can link to it."),
+        ]
     return extra + [
         ("Is it free?", "Yes. There is no sign-up and no watermark. You get 10 free jobs a day across all the tools, and a batch of up to 10 files counts as one. Videl Pro removes the limit."),
         ("Are my files uploaded?", f"No. {ENGINE[engine]}, so your files stay on your device."),
@@ -304,8 +330,8 @@ def tool_links(current: str = "") -> str:
 
 def related(slug: str, tool_id: str, engine: str) -> list[tuple[str, str]]:
     """Up to four (slug, heading) pages of the same kind: the same tool first, then the same category."""
-    kind = "image" if engine == "ai" else engine
-    same = [p for p in PAGES if p[0] != slug and ("image" if p[2] == "ai" else p[2]) == kind]
+    kind = "image" if engine in ("ai", "qr") else engine
+    same = [p for p in PAGES if p[0] != slug and ("image" if p[2] in ("ai", "qr") else p[2]) == kind]
     same.sort(key=lambda p: p[1] != tool_id)   # stable: keeps PAGES order within each group
     return [(p[0], p[3]) for p in same[:4]]
 

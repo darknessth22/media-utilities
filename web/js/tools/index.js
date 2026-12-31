@@ -2,6 +2,7 @@ import { videoTools } from "./video.js";
 import { pdfTools } from "./pdf.js";
 import { imageTools, bgEraserTool } from "./image.js";
 import { collageTool } from "./collage.js";
+import { qrTool } from "./qr.js";
 
 export const GROUPS = [
   { id: "video", name: "Video and audio", note: "FFmpeg, running inside this tab." },
@@ -40,7 +41,7 @@ const META = {
   split: { color: "#06B6D4", takes: "A long video or recording", gives: "Parts in the same format" },
   transform: { color: "#FB923C", takes: "Video", gives: "Rotated, cropped or smaller MP4" },
   collage: { color: "#E879F9", takes: "Photos and videos", gives: "MP4, or PNG for photos only" },
-  "pdf-merge": { color: "#EF4444", takes: "Two or more PDFs", gives: "One PDF" },
+  "pdf-merge": { color: "#EF4444", takes: "PDFs and images", gives: "One PDF" },
   "pdf-split": { color: "#EF4444", takes: "PDF", gives: "PDF pages or ZIP" },
   "pdf-rotate": { color: "#EF4444", takes: "PDF", gives: "Rotated PDF" },
   "images-to-pdf": { color: "#38BDF8", takes: "JPG, PNG, WebP and more", gives: "PDF" },
@@ -50,6 +51,7 @@ const META = {
   palette: { color: "#F43F5E", takes: "Any image", gives: "Swatch PNG and CSS" },
   download: { color: "#3B82F6", takes: "A link", gives: "Video or audio" },
   "bg-eraser": { color: "#10B981", takes: "Photos (JPG, PNG, WebP)", gives: "Transparent PNG, or a new background" },
+  qr: { color: "#2563EB", takes: "Text, links, Wi-Fi, contacts or a picture", gives: "QR code PNG or SVG" },
 };
 
 // One-file tools that take a batch: each file is run on its own (workspace.js),
@@ -58,6 +60,6 @@ const META = {
 // remover take any number of files as one job.
 const BATCH = new Set(["convert", "compress", "transform", "pixel-art", "pdf-rotate", "pdf-to-images"]);
 
-export const TOOLS = [...videoTools, collageTool, ...pdfTools, ...imageTools, bgEraserTool, ...downloadTools]
+export const TOOLS = [...videoTools, collageTool, ...pdfTools, ...imageTools, bgEraserTool, qrTool, ...downloadTools]
   .map((t) => ({ ...t, ...META[t.id], batch: BATCH.has(t.id) }));
 export const toolById = (id) => TOOLS.find((t) => t.id === id);

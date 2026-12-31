@@ -1,6 +1,7 @@
 // PDF tools: pdf-lib for page operations, pdf.js for rendering pages to images.
 import { loadPdfJs, loadPdfLib } from "../engines.js";
 import { baseName } from "../ui.js";
+import { loadBitmap } from "./image.js";
 
 const PDF = "application/pdf,.pdf";
 
@@ -29,6 +30,7 @@ async function openPdf(file) {
   }
 }
 
+const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 const pdfBlob = (bytes) => new Blob([bytes], { type: "application/pdf" });
 
 export const pdfTools = [
@@ -37,8 +39,8 @@ export const pdfTools = [
     group: "pdf",
     icon: "document",
     name: "Merge PDFs",
-    blurb: "Combine several PDFs into one file, in the order you choose.",
-    accept: PDF,
+    blurb: "Combine PDFs and images into one PDF, in the order you choose. Each image becomes a page.",
+    accept: `${PDF},image/*,.heic,.heif`,
     multiple: true,
     minFiles: 2,
     reorder: true,
@@ -48,9 +50,16 @@ export const pdfTools = [
       const { PDFDocument } = await loadPdfLib();
       const out = await PDFDocument.create();
       for (const [i, file] of files.entries()) {
-        const doc = await openPdf(file);
-        const pages = await out.copyPages(doc, doc.getPageIndices());
-        pages.forEach((p) => out.addPage(p));
+        if (isPdf(file)) {
+          const doc = await openPdf(file);
+          const pages = await out.copyPages(doc, doc.getPageIndices());
+          pages.forEach((p) => out.addPage(p));
+        } else {
+          // An image is one page the size of the image, as in Images to PDF.
+          const bytes = await toPdfImageBytes(file);
+          const img = bytes.kind === "jpg" ? await out.embedJpg(bytes.data) : await out.embedPng(bytes.data);
+          out.addPage([img.width, img.height]).drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+        }
         progress((i + 1) / files.length);
       }
       return [{ blob: pdfBlob(await out.save()), name: `${baseName(files[0].name)}-merged.pdf` }];
@@ -203,9 +212,10 @@ export const pdfTools = [
 async function toPdfImageBytes(file) {
   if (file.type === "image/jpeg") return { kind: "jpg", data: await file.arrayBuffer() };
   if (file.type === "image/png") return { kind: "png", data: await file.arrayBuffer() };
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await loadBitmap(file);   // HEIC too, outside Safari
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close?.();
   const blob = await canvas.convertToBlob({ type: "image/png" });
   return { kind: "png", data: await blob.arrayBuffer() };
 }

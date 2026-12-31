@@ -417,6 +417,59 @@ p { margin: 0; }
 .file-meta { color: var(--muted); font-size: var(--t-sm); }
 .file-actions { display: flex; gap: 4px; }
 
+/* Multi-file tools: count, list/grid switch, and the grid of thumbnail tiles (workspace.js). */
+.files-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.files-bar + .files { margin-top: 10px; }
+.files-count { color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
+.view-switch { display: flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); }
+.view-switch .btn { width: 34px; min-height: 30px; border: 0; border-radius: 999px; color: var(--muted); }
+.view-switch .btn:hover { color: var(--paper); }
+.view-switch .btn[aria-pressed="true"] { background: var(--ribbon); color: #fff; }
+.files.is-grid { position: relative; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.files.is-grid + .preview-note { margin-top: 10px; }
+.ftile {
+  position: relative; display: grid; gap: 4px; align-content: start; min-width: 0; padding: 6px 6px 8px;
+  border-radius: 12px; background: var(--panel-2); border: 1px solid transparent;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.ftile.can-sort { cursor: grab; }
+.ftile:focus-visible { outline: 2px solid var(--ribbon-light); outline-offset: 2px; }
+.ftile.is-dragging {
+  z-index: 2; cursor: grabbing; border-color: var(--ribbon);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .35), 0 0 0 4px color-mix(in srgb, var(--ribbon) 22%, transparent);
+}
+.files.is-sorting .ftile:not(.is-dragging) { opacity: .85; }
+.ftile-media { position: relative; }
+.ftile-thumb {
+  position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--ink) 55%, transparent); color: var(--muted);
+}
+.ftile-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ftile-thumb .icon { opacity: .7; }
+.ftile-num {
+  position: absolute; top: 6px; left: 6px; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+  background: color-mix(in srgb, var(--tool, var(--ribbon)) 80%, #000);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .8), 0 1px 4px rgba(0, 0, 0, .35);   /* readable on any picture */
+}
+.ftile-acts { position: absolute; top: 4px; right: 4px; display: flex; gap: 6px; }
+.ftile-acts .btn {
+  width: 32px; min-height: 32px; border: 0; border-radius: 999px; color: #fff;
+  background: rgba(5, 7, 15, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+/* Touch: 44px hit area around a smaller button, so the two don't cover the picture. */
+.ftile-acts .btn::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; }
+.ftile-acts .btn { position: relative; }
+.ftile-acts .btn:hover { background: rgba(5, 7, 15, .85); }
+.ftile-acts .btn svg { width: 16px; height: 16px; }
+.ftile .file-name { font-size: var(--t-sm); margin-top: 4px; padding: 0 2px; }
+.ftile .file-meta { font-size: 12px; padding: 0 2px; }
+@media (pointer: coarse) {
+  .view-switch .btn { width: 44px; min-height: 38px; }
+  .ftile-acts { gap: 8px; }
+  .ftile-acts .btn { width: 36px; min-height: 36px; }
+}
+
 .preview { margin-top: 16px; border-radius: 12px; overflow: hidden; background: #000; }
 .preview video, .preview img, .preview canvas { width: 100%; max-height: min(64vh, 760px); object-fit: contain; margin: 0 auto; }
 .preview.is-pixel canvas, .preview.is-pixel img { image-rendering: pixelated; }
@@ -557,6 +610,72 @@ p { margin: 0; }
 .link-box input { border: 0; background: transparent; padding: 0 14px; min-height: 44px; min-width: 0; font: inherit; color: inherit; }
 .soon .link-box .btn { margin-top: 0; }
 .soon .handoff-status { margin-top: 12px; min-height: 1.5em; }
+
+/* QR Generator (js/tools/qr.js) --------------------------------------------------- */
+.qr [hidden] { display: none !important; }
+.qr-preview { display: grid; gap: 18px; justify-items: center; }
+.qr-canvas, .qr-empty { width: min(100%, 440px); aspect-ratio: 1; border-radius: 12px; }
+.qr-canvas { display: block; height: auto; box-shadow: 0 0 0 1px var(--line); }
+.qr-empty { display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: var(--muted); border: 1.5px dashed var(--line); }
+.qr-empty.is-error { color: var(--danger); border-color: var(--danger); }
+.qr-export { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; justify-content: center; }
+.qr-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.qr-image { display: grid; gap: 10px; justify-items: start; }
+.qr-notice {
+  padding: 12px 14px; border-radius: var(--r-control); font-size: var(--t-sm); line-height: 1.5;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+.qr-file, .qr-link { font-size: var(--t-sm); overflow-wrap: anywhere; }
+.qr-msg { font-size: var(--t-sm); min-height: 1.2em; margin: 0; }
+.qr-msg.is-error { color: var(--danger); }
+.qr-warn { color: var(--amber); font-size: var(--t-sm); margin-top: 12px; }
+.qr-warn:empty { display: none; }
+[dir="rtl"] .back svg { transform: scaleX(-1); }
+/* Content and Logo: one rounded track with equal options, the chosen one in Videl blue
+   (the same switch as the desktop app). Touch sizes and reduced motion come from the
+   global (pointer: coarse) and (prefers-reduced-motion) rules below. */
+.qr-seg { display: block; }
+.qr-switch {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2);
+}
+.qr-switch label { justify-content: center; text-align: center; min-height: 40px; padding: 0 10px; border: 0; color: var(--muted); }
+.qr-switch label:hover { color: var(--paper); background: color-mix(in srgb, var(--ribbon) 12%, transparent); }
+.qr-switch label:has(input:checked) {
+  background: #2563EB; color: #fff;   /* Videl blue, as in the desktop switch */
+  box-shadow: 0 2px 10px color-mix(in srgb, #2563EB 40%, transparent);
+}
+.qr-switch label:has(input:focus-visible) { outline: 2px solid var(--ribbon-light); outline-offset: 2px; }
+/* Seven content modes: the same track in two even rows of four instead of squeezing. */
+.qr-switch.is-wrap { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 22px; }
+.qr-switch.is-wrap label { padding: 0 4px; }
+.qr-area { width: min(100%, 360px); margin-bottom: 20px; }
+.qr-area legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.qr-fields { gap: 14px; }
+.qr-fields .field + .field { margin-top: 0; }
+.qr-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.qr-check { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
+.qr-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ribbon); }
+.qr-hint { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+.qr-image .qr-buttons { justify-content: flex-start; }
+/* Read */
+.qr-read { max-width: 860px; }
+.qr-results { display: grid; gap: 14px; margin-top: 18px; }
+.qr-results:empty { display: none; }
+.qr-shot { max-width: min(100%, 280px); max-height: 180px; border-radius: 10px; border: 1px solid var(--line); }
+.qr-result { display: grid; gap: 12px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-2); }
+.qr-kind { margin: 0; font-weight: 600; font-size: var(--t-sm); color: var(--ribbon-light); }
+.qr-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--t-sm); }
+.qr-facts dt { color: var(--muted); }
+.qr-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.qr-result .qr-buttons { align-items: center; }
+.qr-text {
+  margin: 0; padding: 10px 12px; max-height: 220px; overflow: auto; border-radius: var(--r-control);
+  background: var(--panel); border: 1px solid var(--line); font: var(--t-sm)/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+@media (max-width: 420px) { .qr-pair { grid-template-columns: 1fr; } }
+@media (max-width: 350px) { .qr-switch.is-wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Report a bug ---------------------------------------------------------------------- */
 .report { padding-top: clamp(16px, 3vw, 44px); padding-bottom: 88px; }

@@ -1,11 +1,12 @@
 // The shared tool workspace: files, preview, settings, run, results.
-import { h, icon, mark as logoMark, dropArea, bindDrop, accepts, fmtBytes, fmtTime, saveBlob, announce } from "./ui.js";
-import { cancelFFmpeg, zipBlobs } from "./engines.js";
+import { h, icon, mark as logoMark, dropArea, bindDrop, accepts, ext, fmtBytes, fmtTime, saveBlob, announce } from "./ui.js";
+import { cancelFFmpeg, zipBlobs, loadPdfJs } from "./engines.js";
 import { allowJob, jobsNote, presetBar } from "./account.js";
 import { loadBitmap } from "./tools/image.js";
 import { segment } from "./engines.js";
 import { noteProblem } from "./report.js";
 
+const VIEW_KEY = "videl.fileView";   // "list" or "grid", the file list's last chosen view
 const isTimed = (f) => f.type.startsWith("video/") || f.type.startsWith("audio/") || /\.(mkv|mov|avi|flv|wmv|m4a|flac|opus)$/i.test(f.name);
 
 /** Read duration and size from a media file using the browser's own decoder. */
@@ -64,7 +65,26 @@ export function renderWorkspace(main, tool, initialFiles = []) {
   const refreshBatchLine = () => jobsNote(tool.batch).then((t) => { batchLine.textContent = t; });
 
   // Layout ------------------------------------------------------------------
-  const fileList = h("ul", { class: "files", "aria-label": "Files" });
+  const fileList = h("ul", { class: "files", "aria-label": tool.reorder ? "Files, in the order they are used" : "Files" });
+  // Multi-file tools: a list or grid view, and Replace on each file (one picker, reused).
+  let view = "list";
+  try { view = localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"; } catch { /* storage off */ }
+  const viewBtn = (v, label, d) => h("button", { class: "btn btn-icon btn-quiet", type: "button", "data-view": v,
+    "aria-label": `${label} view`, title: `${label} view`, onclick: () => setView(v), html: chevron(d) });
+  const filesCount = h("span", { class: "files-count" });
+  const filesBar = h("div", { class: "files-bar", hidden: true }, filesCount,
+    h("div", { class: "view-switch", role: "group", "aria-label": "File view" },
+      viewBtn("list", "List", "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"),
+      viewBtn("grid", "Grid", "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")));
+  const sortHint = h("p", { class: "preview-note", id: "sort-hint", hidden: true },
+    "Drag the tiles to change the order, or select one and use the arrow keys.");
+  const replaceInput = h("input", { type: "file", accept: tool.accept, hidden: true });
+  let replaceAt = -1;
+  replaceInput.addEventListener("change", () => {
+    const file = replaceInput.files[0];
+    replaceInput.value = "";
+    if (file) replaceFile(replaceAt, file);
+  });
   const previewBox = h("div");
   const drop = dropArea({
     accept: tool.accept,
@@ -96,7 +116,7 @@ export function renderWorkspace(main, tool, initialFiles = []) {
         h("p", { class: "ws-io" }, h("span", {}, h("em", {}, "Takes "), tool.takes), h("span", {}, h("em", {}, "Gives "), tool.gives))),
       steps),
     h("div", { class: "ws-grid" },
-      h("section", { class: "panel", "aria-label": "Files" }, drop, batchLine, fileList, previewBox),
+      h("section", { class: "panel", "aria-label": "Files" }, drop, batchLine, filesBar, fileList, sortHint, replaceInput, previewBox),
       h("section", { class: "panel", "aria-labelledby": "settings-h" }, h("h2", { id: "settings-h" }, "Settings"),
         tool.fields.length ? presetBar(tool, readSettings, applyPreset) : null, form)),
     h("div", { class: "runbar" }, mark, status, actionBtn),
@@ -124,29 +144,202 @@ export function renderWorkspace(main, tool, initialFiles = []) {
     else readyStatus();
   }
 
-  function renderFiles() {
+  /** Rebuild the file list. focus: { i, sel } puts focus back on file i (or a button in it). */
+  function renderFiles(focus) {
     drop.classList.toggle("is-compact", state.files.length > 0);
     drop.querySelector("strong").textContent = state.files.length
       ? (many ? "Drop more files here" : "Drop a different file here")
       : (many ? "Drop files here" : "Drop a file here");
-    fileList.replaceChildren(...state.files.map((file, i) => {
-      const p = state.probes[i];
-      const meta = [fmtBytes(file.size), p?.duration ? fmtTime(p.duration) : null, p?.width ? `${p.width}×${p.height}` : null].filter(Boolean).join(", ");
-      const move = (dir) => {
-        const j = i + dir;
-        [state.files[i], state.files[j]] = [state.files[j], state.files[i]];
-        [state.probes[i], state.probes[j]] = [state.probes[j], state.probes[i]];
-        renderFiles();
-      };
-      return h("li", { class: "file" },
-        h("div", {}, h("div", { class: "file-name", title: file.name }, file.name), h("div", { class: "file-meta num" }, meta)),
-        h("div", { class: "file-actions" },
-          tool.reorder && i > 0 && h("button", { class: "btn btn-icon btn-quiet", type: "button", "aria-label": `Move ${file.name} up`, onclick: () => move(-1), html: chevron("M18 15l-6-6-6 6") }),
-          tool.reorder && i < state.files.length - 1 && h("button", { class: "btn btn-icon btn-quiet", type: "button", "aria-label": `Move ${file.name} down`, onclick: () => move(1), html: chevron("M6 9l6 6 6-6") }),
-          h("button", { class: "btn btn-icon btn-quiet", type: "button", "aria-label": `Remove ${file.name}`, disabled: state.busy,
-            onclick: () => { state.files.splice(i, 1); state.probes.splice(i, 1); clearResults(); renderFiles(); renderPreview(); readyStatus(); },
-            html: chevron("M6 6l12 12M18 6L6 18") })));
-    }));
+    const n = state.files.length;
+    const grid = many && view === "grid";
+    filesBar.hidden = !many || !n;
+    filesCount.textContent = n === 1 ? "1 file" : `${n} files`;
+    for (const b of filesBar.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    sortHint.hidden = !(grid && tool.reorder && n > 1);
+    fileList.classList.toggle("is-grid", grid);
+    fileList.replaceChildren(...state.files.map((file, i) => (grid ? fileTile(file, i, n) : fileRow(file, i, n))));
+    if (focus) {
+      const li = fileList.children[Math.min(focus.i, n - 1)];
+      (focus.sel ? li?.querySelector(focus.sel) : li)?.focus();
+    }
+  }
+
+  function setView(v) {
+    view = v;
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage off */ }
+    renderFiles();
+    filesBar.querySelector(`[data-view="${v}"]`).focus();
+  }
+
+  const metaOf = (file, i) => {
+    const p = state.probes[i];
+    return [fmtBytes(file.size), p?.duration ? fmtTime(p.duration) : null, p?.width ? `${p.width}×${p.height}` : null].filter(Boolean).join(", ");
+  };
+
+  /** Move file i to position j (the processing order). */
+  function moveFile(i, j, sel) {
+    if (state.busy || j < 0 || j >= state.files.length || i === j) return;
+    for (const list of [state.files, state.probes]) list.splice(j, 0, list.splice(i, 1)[0]);
+    clearResults();
+    renderFiles({ i: j, sel });
+    renderPreview();
+    announce(`${state.files[j].name} moved to position ${j + 1} of ${state.files.length}`);
+  }
+
+  function removeFile(i) {
+    if (state.busy) return;
+    dropThumb(state.files[i]);
+    state.files.splice(i, 1);
+    state.probes.splice(i, 1);
+    clearResults();
+    renderFiles(state.files.length ? { i, sel: `[aria-label^="Remove"]` } : null);
+    renderPreview();
+    readyStatus();
+  }
+
+  async function replaceFile(i, file) {
+    const old = state.files[i];
+    if (state.busy || !old) return;
+    if (!accepts(tool.accept, file)) { setStatus("That file type doesn't work here", "Choose a different file.", true); return; }
+    const p = isTimed(file) ? await probe(file) : null;
+    if (state.files[i] !== old) return;   // the list changed while the new file was read
+    dropThumb(old);
+    state.files[i] = file;
+    state.probes[i] = p;
+    clearResults();
+    renderFiles({ i, sel: '[data-act="replace"]' });
+    renderPreview();
+    readyStatus();
+    announce(`Replaced ${old.name} with ${file.name}`);
+  }
+
+  const pickReplacement = (i) => { if (state.busy) return; replaceAt = i; replaceInput.click(); };
+
+  function fileRow(file, i, n) {
+    return h("li", { class: "file" },
+      h("div", {}, h("div", { class: "file-name", title: file.name }, file.name), h("div", { class: "file-meta num" }, metaOf(file, i))),
+      h("div", { class: "file-actions" },
+        tool.reorder && i > 0 && h("button", { class: "btn btn-icon btn-quiet", type: "button", "data-act": "up", "aria-label": `Move ${file.name} up`, onclick: () => moveFile(i, i - 1, '[data-act="up"]'), html: chevron("M18 15l-6-6-6 6") }),
+        tool.reorder && i < n - 1 && h("button", { class: "btn btn-icon btn-quiet", type: "button", "data-act": "down", "aria-label": `Move ${file.name} down`, onclick: () => moveFile(i, i + 1, '[data-act="down"]'), html: chevron("M6 9l6 6 6-6") }),
+        many && replaceButton(file, i, "btn btn-icon btn-quiet"),
+        h("button", { class: "btn btn-icon btn-quiet", type: "button", "aria-label": `Remove ${file.name}`, title: "Remove", disabled: state.busy,
+          onclick: () => removeFile(i), html: chevron("M6 6l12 12M18 6L6 18") })));
+  }
+
+  const replaceButton = (file, i, cls) => h("button", { class: cls, type: "button", "data-act": "replace",
+    "aria-label": `Replace ${file.name}`, title: "Replace", disabled: state.busy,
+    onclick: () => pickReplacement(i), html: chevron("M4 4v6h6M20 20v-6h-6M19.1 9A8 8 0 0 0 5 7.6L4 10M20 14l-1 2.4A8 8 0 0 1 4.9 15") });
+
+  /** A grid tile: thumbnail, order number, name. Drag it (mouse or touch) or use the arrow keys. */
+  function fileTile(file, i, n) {
+    const sortable = tool.reorder && n > 1;
+    const picture = (url) => h("img", { src: url, alt: "", draggable: "false" });
+    const ready = thumbReady.get(file);   // already made: no icon flash when the grid is rebuilt
+    const thumb = h("div", { class: "ftile-thumb" }, ready ? picture(ready) : icon(typeIcon(file)));
+    if (!ready) thumbOf(file).then((url) => {
+      if (!url) return;
+      const img = picture(url);
+      img.onload = () => thumb.replaceChildren(img);
+    });
+    const li = h("li", { class: sortable ? "ftile can-sort" : "ftile", "data-i": i,
+      tabindex: sortable ? 0 : null,
+      "aria-label": sortable ? `${file.name}, ${i + 1} of ${n}` : null,
+      "aria-describedby": sortable ? "sort-hint" : null },
+      h("div", { class: "ftile-media" }, thumb,
+        h("span", { class: "ftile-num num", "aria-hidden": "true" }, i + 1),
+        h("div", { class: "ftile-acts" },
+          replaceButton(file, i, "btn btn-icon"),
+          h("button", { class: "btn btn-icon", type: "button", "aria-label": `Remove ${file.name}`, title: "Remove", disabled: state.busy,
+            onclick: () => removeFile(i), html: chevron("M6 6l12 12M18 6L6 18") }))),
+      h("div", { class: "file-name", title: file.name }, file.name),
+      h("div", { class: "file-meta num" }, [ext(file.name).toUpperCase(), fmtBytes(file.size)].filter(Boolean).join(" · ")));
+    if (sortable) {
+      li.addEventListener("keydown", (e) => {
+        if (e.target !== li) return;
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        if (step) { e.preventDefault(); moveFile(i, i + step); }
+      });
+      li.addEventListener("contextmenu", (e) => e.preventDefault());   // a long press drags, not a menu
+      li.addEventListener("pointerdown", (e) => dragTile(li, e));
+    }
+    return li;
+  }
+
+  // Pointer events, not the HTML5 drag API, so it works with touch too. A mouse drags
+  // straight away; a finger holds for a moment first, so a swipe still scrolls the page.
+  function dragTile(li, e) {
+    if (state.busy || e.button !== 0 || e.target.closest("button")) return;
+    const sx = e.clientX, sy = e.clientY, ox = li.offsetLeft, oy = li.offsetTop;
+    let dragging = false;
+    let last = e;
+    const start = () => {
+      dragging = true;
+      li.classList.add("is-dragging");
+      fileList.classList.add("is-sorting");
+      follow(last);
+    };
+    const hold = e.pointerType === "touch" ? setTimeout(start, 200) : 0;
+    const follow = (ev) => {
+      const over = [...fileList.children].find((o) => {
+        if (o === li) return false;
+        const r = o.getBoundingClientRect();
+        return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      });
+      if (over) {
+        const items = [...fileList.children];
+        over[items.indexOf(over) < items.indexOf(li) ? "before" : "after"](li);
+      }
+      li.style.transform = `translate(${ev.clientX - sx - (li.offsetLeft - ox)}px, ${ev.clientY - sy - (li.offsetTop - oy)}px)`;
+    };
+    // Listened on the document: moving the tile in the DOM drops any pointer capture.
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      last = ev;
+      if (dragging) follow(ev);
+      else if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 6) {
+        if (e.pointerType === "touch") end(ev);   // moved before the hold: a scroll
+        else start();
+      }
+    };
+    const stopScroll = (te) => { if (dragging) te.preventDefault(); };
+    const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      clearTimeout(hold);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      document.removeEventListener("touchmove", stopScroll);
+      if (!dragging) return;
+      const from = Number(li.dataset.i);
+      const to = [...fileList.children].indexOf(li);
+      fileList.classList.remove("is-sorting");
+      if (ev.type === "pointercancel" || from === to) renderFiles({ i: from });
+      else moveFile(from, to);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+    document.addEventListener("touchmove", stopScroll, { passive: false });
+  }
+
+  // Thumbnails for the grid: small pictures made once per file, one at a time, only
+  // when the grid is shown. Their object URLs are revoked when the file goes.
+  const thumbs = new Map();     // File -> Promise<object URL | null>
+  const thumbReady = new Map(); // File -> object URL, once made
+  let thumbQueue = Promise.resolve();
+  function thumbOf(file) {
+    if (!thumbs.has(file)) {
+      thumbQueue = thumbQueue.then(() => (thumbs.has(file) ? makeThumb(file) : null))
+        .then((blob) => (blob ? objectURL(blob) : null), () => null)
+        .then((url) => { if (url && thumbs.has(file)) thumbReady.set(file, url); return url; });
+      thumbs.set(file, thumbQueue);
+    }
+    return thumbs.get(file);
+  }
+  function dropThumb(file) {
+    thumbs.get(file)?.then((url) => { if (url) { URL.revokeObjectURL(url); urls.delete(url); } });
+    thumbs.delete(file);
+    thumbReady.delete(file);
   }
 
   // Preview ------------------------------------------------------------------
@@ -675,6 +868,86 @@ export function renderWorkspace(main, tool, initialFiles = []) {
     for (const u of urls) URL.revokeObjectURL(u);
     if (state.busy && usesFFmpeg()) cancelFFmpeg();
   };
+}
+
+const THUMB = 240;   // longest side of a grid thumbnail, in pixels
+
+function typeIcon(file) {
+  if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) return "document";
+  if (file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name)) return "image_editor";
+  if (file.type.startsWith("audio/") || /\.(m4a|flac|opus|mp3|wav)$/i.test(file.name)) return "mux";
+  return "convert";
+}
+
+/** A small picture of a file: a PDF's first page, a video frame near 0.1 s, or the image. */
+async function makeThumb(file) {
+  const kind = typeIcon(file);
+  let src, w, hgt, pdfPage;
+  if (kind === "document") {
+    const pdfjs = await loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: THUMB / Math.max(base.width, base.height) });
+      const c = canvasSized(viewport.width, viewport.height);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return toBlob(c);
+    } finally {
+      await doc.destroy();
+    }
+  }
+  if (kind === "image_editor") {
+    src = await loadBitmap(file);
+    [w, hgt] = [src.width, src.height];
+  } else if (kind === "convert") {
+    src = await videoFrame(file);
+    if (!src) return null;
+    [w, hgt] = [src.videoWidth, src.videoHeight];
+  } else return null;
+  try {
+    const s = Math.min(1, THUMB / Math.max(w, hgt));
+    const c = canvasSized(w * s, hgt * s);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    return toBlob(c);
+  } finally {
+    if (src.close) src.close();
+    else { URL.revokeObjectURL(src.src); src.removeAttribute("src"); src.load(); }
+  }
+}
+
+function canvasSized(w, hgt) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(hgt));
+  return c;
+}
+
+const toBlob = (c) => new Promise((r) => c.toBlob(r, "image/webp", 0.82));   // PNG where WebP can't be written
+
+/** A hidden video seeked to about 0.1 s, or null if the browser can't show a frame. */
+async function videoFrame(file) {
+  const v = document.createElement("video");
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = "auto";
+  v.src = URL.createObjectURL(file);
+  const wait = (ev, ms) => new Promise((resolve) => {
+    const t = setTimeout(() => resolve(false), ms);
+    v.addEventListener(ev, () => { clearTimeout(t); resolve(true); }, { once: true });
+    v.addEventListener("error", () => { clearTimeout(t); resolve(false); }, { once: true });
+  });
+  if (await wait("loadeddata", 6000)) {
+    v.currentTime = Math.min(0.1, (v.duration || 0.2) / 2);
+    if (await wait("seeked", 3000) && v.videoWidth) return v;
+  }
+  URL.revokeObjectURL(v.src);
+  v.removeAttribute("src");
+  v.load();
+  return null;
 }
 
 function chevron(d) {

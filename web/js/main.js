@@ -8,7 +8,7 @@ import { PAGES, PAGE_OF } from "./pages.js";
 const toolHref = (id) => (PAGE_OF[id] ? `/${PAGE_OF[id]}` : `/#/tool/${id}`);
 
 const main = document.getElementById("main");
-// "Pro" in the top bar: added here, not in the 26 generated tool pages.
+// "Pro" in the top bar: added here, not in the generated tool pages.
 document.querySelector(".bar-nav .bar-report")?.before(h("a", { href: "/#/account", "data-nav": "account" }, "Pro"));
 let cleanup = null;
 let pendingFiles = [];
@@ -94,6 +94,7 @@ function route() {
   const tool = kind === "tool" ? toolById(id) : null;
   let page = "home";
   if (tool?.handoff) { countUse(tool.id); renderHandoff(tool); page = tool.id; }
+  else if (tool?.render) { countUse(tool.id); cleanup = tool.render(main, tool); page = "tools"; }   // own page, no daily job (QR)
   else if (tool) { countUse(tool.id); cleanup = renderWorkspace(main, tool, pendingFiles.splice(0)); page = "tools"; }
   else if (kind === "tools") { renderTools(); page = "tools"; }
   else if (kind === "report") { renderReport(main); page = "report"; }
