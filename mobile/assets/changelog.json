@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.4.7",
+    "date": "2026-12-31",
+    "en": [
+      "New QR Generator: make a QR code for text, a link, Wi-Fi, a contact, an email, an SMS or an image, in your colours, with the Videl logo or no logo, and square or rounded dots. Save or share it as PNG or SVG. Read mode reads a QR code from a picture in your gallery.",
+      "Tools that take several files (Compress, Convert, Merge, Collage, Metadata Scrubber, Watermark) show a grid with previews. Long-press and drag to set the order, and use Replace to swap a file without removing it."
+    ]
+  },
+  {
     "version": "5.4.6",
     "date": "2026-12-30",
     "en": [
