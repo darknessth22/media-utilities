@@ -52,6 +52,8 @@ const STRINGS = {
     dots: "Dots", square: "Square", round: "Rounded",
     logo: "Logo", logoVidel: "Videl logo", logoNone: "No logo",
     fg: "Code colour", bg: "Background",
+    solid: "Solid", linear: "Linear", radial: "Radial", start: "Start", end: "End", angle: "Angle",
+    emailHint: "Some phone cameras open only the address. Scanner apps and Google Lens usually fill the subject and message too.",
     warn: "Some phones may not read this code. Use a darker code colour on a light background.",
     size: "Size", px: (n) => `${n} px`,
     save: "Save PNG", saveSvg: "Save SVG", copy: "Copy image", copied: "Copied.", copyFail: "Couldn't copy. Use Save PNG instead.",
@@ -95,6 +97,8 @@ const STRINGS = {
     dots: "النقاط", square: "مربّعة", round: "دائرية",
     logo: "الشعار", logoVidel: "شعار Videl", logoNone: "بدون شعار",
     fg: "لون الرمز", bg: "الخلفية",
+    solid: "موحّد", linear: "خطّي", radial: "شعاعي", start: "البداية", end: "النهاية", angle: "الزاوية",
+    emailHint: "بعض كاميرات الهواتف تفتح العنوان فقط. تطبيقات قراءة الرموز وGoogle Lens تملأ الموضوع والرسالة عادةً أيضًا.",
     warn: "قد لا تتمكّن بعض الهواتف من قراءة هذا الرمز. استخدم لونًا أغمق للرمز على خلفية فاتحة.",
     size: "الحجم", px: (n) => `${n} بكسل`,
     save: "حفظ PNG", saveSvg: "حفظ SVG", copy: "نسخ الصورة", copied: "تم النسخ.", copyFail: "تعذّر النسخ. استخدم حفظ PNG بدلًا من ذلك.",
@@ -233,30 +237,80 @@ export function encode(text, level) {
 /** True for the modules of the three 7x7 finder patterns (always square). */
 const isFinder = (n, r, c) => (r < 7 || r >= n - 7) && (c < 7 || c >= n - 7) && !(r >= n - 7 && c >= n - 7);
 
-/** Modules cleared under the logo: the logo box plus one module each side, rounded up
- *  to the grid's parity so it stays centred. */
-function padModules(n) {
-  let mods = Math.ceil(0.22 * n + 2);
-  if (mods % 2 !== n % 2) mods++;
-  return mods;
+/** The Videl logo's box in code-area module units: 22% of the code wide, centred,
+ *  fitted keeping its aspect ratio. [x, y, w, h] */
+function logoBox(n, logo) {
+  const lw = logo.naturalWidth || logo.width, lh = logo.naturalHeight || logo.height;
+  const s = (0.22 * n) / Math.max(lw, lh), w = lw * s, hh = lh * s;
+  return [(n - w) / 2, (n - hh) / 2, w, hh];
+}
+
+const masks = new WeakMap();   // logo -> Map(n -> mask)
+/** n*n flags, 1 for each module left out under the logo: those whose cell, grown by half
+ *  a module on each side, holds a logo pixel with alpha > 32. Sampled at 8 px a module
+ *  (one pixel a module is too coarse), so the background shows around the logo's outline
+ *  and no square is cleared. */
+export function logoMask(n, logo) {
+  let byN = masks.get(logo);
+  if (!byN) masks.set(logo, (byN = new Map()));
+  if (byN.has(n)) return byN.get(n);
+  const P = 8, [x, y, w, hh] = logoBox(n, logo);
+  const x0 = Math.floor(x * P), y0 = Math.floor(y * P), W = Math.ceil((x + w) * P) - x0, H = Math.ceil((y + hh) * P) - y0;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(logo, x * P - x0, y * P - y0, w * P, hh * P);
+  const alpha = ctx.getImageData(0, 0, W, H).data, mask = new Uint8Array(n * n);
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      if (alpha[(py * W + px) * 4 + 3] <= 32) continue;
+      // The pixel's centre, in modules; module c's grown cell is [c - 0.5, c + 1.5).
+      const mx = (x0 + px + 0.5) / P, my = (y0 + py + 0.5) / P;
+      for (let r = Math.ceil(my - 1.5); r <= Math.floor(my + 0.5); r++)
+        for (let c = Math.ceil(mx - 1.5); c <= Math.floor(mx + 0.5); c++)
+          if (r >= 0 && c >= 0 && r < n && c < n) mask[r * n + c] = 1;
+    }
+  }
+  byN.set(n, mask);
+  return mask;
+}
+
+/** The code colour: "#RRGGBB" (solid) or { kind: "linear" | "radial", from, to, angle }. */
+const isGradient = (fill) => typeof fill === "object";
+/** Gradient geometry in module units with the quiet zone (shared spec, version 3):
+ *  linear [x1, y1, x2, y2] (angle 0 = left to right, 90 = top to bottom), radial [cx, cy, r]. */
+export function gradientGeometry(n, fill) {
+  const c = 4 + n / 2;
+  if (fill.kind === "radial") return [c, c, (n / 2) * Math.SQRT2];
+  const a = (fill.angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const d = (n / 2) * (Math.abs(cos) + Math.abs(sin));
+  return [c - d * cos, c - d * sin, c + d * cos, c + d * sin];
 }
 
 /** Draw `qr` on `canvas` at size x size: a 4-module quiet zone, square modules on
  *  whole-pixel edges (no blur) or, when `round`, anti-aliased dots outside the finder
- *  patterns, and an optional centre logo 22% of the code wide on a rounded square of
- *  background colour one module bigger on each side. */
-export function drawQR(canvas, qr, size, fg, bg, logo, round = false) {
+ *  patterns, in a solid colour or a gradient, and an optional centre logo 22% of the
+ *  code wide with only the modules touching its shape left out. */
+export function drawQR(canvas, qr, size, fill, bg, logo, round = false) {
   const n = qr.getModuleCount(), total = n + 8, m = size / total;
   const edge = (i) => Math.round((i * size) / total);
+  const skip = logo ? logoMask(n, logo) : null;
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = fg;
+  if (isGradient(fill)) {
+    const g = gradientGeometry(n, fill).map((v) => v * m);
+    const grad = fill.kind === "radial" ? ctx.createRadialGradient(g[0], g[1], 0, g[0], g[1], g[2]) : ctx.createLinearGradient(...g);
+    grad.addColorStop(0, fill.from);
+    grad.addColorStop(1, fill.to);
+    ctx.fillStyle = grad;
+  } else ctx.fillStyle = fill;
   ctx.beginPath();
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (!qr.isDark(r, c)) continue;
+      if (!qr.isDark(r, c) || skip?.[r * n + c]) continue;
       if (round && !isFinder(n, r, c)) {
         const x = (c + 4.5) * m, y = (r + 4.5) * m;
         ctx.moveTo(x + m / 2, y);
@@ -266,43 +320,46 @@ export function drawQR(canvas, qr, size, fg, bg, logo, round = false) {
   }
   if (round) ctx.fill();
   if (!logo) return;
-  const box = 0.22 * n * m, mods = padModules(n);
-  const from = edge((n - mods) / 2 + 4), to = edge((n + mods) / 2 + 4);
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.roundRect(from, from, to - from, to - from, m);
-  ctx.fill();
-  const lw = logo.naturalWidth || logo.width, lh = logo.naturalHeight || logo.height;
-  const s = box / Math.max(lw, lh);
+  const [x, y, w, hh] = logoBox(n, logo).map((v) => v * m);
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(logo, (size - lw * s) / 2, (size - lh * s) / 2, lw * s, lh * s);
+  ctx.drawImage(logo, 4 * m + x, 4 * m + y, w, hh);
 }
 
 const num = (x) => +x.toFixed(3);
 /** The same code as an SVG in module units: one background rect, every dark module in
- *  one path (row runs for squares, two-arc circles for rounded dots), then the logo pad
- *  and the logo as a data: PNG. No scripts, no external references. */
-export function qrSVG(qr, size, fg, bg, logoHref, round = false) {
-  const n = qr.getModuleCount(), W = n + 8;
+ *  one path (row runs for squares, two-arc circles for rounded dots) filled with the
+ *  colour or url(#qr-fill), then the logo (`logo` = { href, mask }) as a data: PNG over
+ *  the modules its mask left out. No scripts, no external references. */
+export function qrSVG(qr, size, fill, bg, logo, round = false) {
+  const n = qr.getModuleCount(), W = n + 8, skip = logo?.mask;
+  const dark = (r, c) => qr.isDark(r, c) && !skip?.[r * n + c];
   let d = "";
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (!qr.isDark(r, c)) continue;
+      if (!dark(r, c)) continue;
       const x = c + 4, y = r + 4;
       if (round && !isFinder(n, r, c)) { d += `M${x} ${y + 0.5}a.5 .5 0 1 0 1 0a.5 .5 0 1 0-1 0z`; continue; }
       let len = 1;
-      while (c + len < n && qr.isDark(r, c + len) && (!round || isFinder(n, r, c + len))) len++;
+      while (c + len < n && dark(r, c + len) && (!round || isFinder(n, r, c + len))) len++;
       d += `M${x} ${y}h${len}v1h-${len}z`;
       c += len - 1;
     }
   }
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${W}" width="${size}" height="${size}">`
+  let defs = "", paint = fill;
+  if (isGradient(fill)) {
+    const g = gradientGeometry(n, fill).map(num);
+    const stops = `<stop offset="0" stop-color="${fill.from}"/><stop offset="1" stop-color="${fill.to}"/>`;
+    defs = fill.kind === "radial"
+      ? `<defs><radialGradient id="qr-fill" gradientUnits="userSpaceOnUse" cx="${g[0]}" cy="${g[1]}" r="${g[2]}">${stops}</radialGradient></defs>`
+      : `<defs><linearGradient id="qr-fill" gradientUnits="userSpaceOnUse" x1="${g[0]}" y1="${g[1]}" x2="${g[2]}" y2="${g[3]}">${stops}</linearGradient></defs>`;
+    paint = "url(#qr-fill)";
+  }
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${W}" width="${size}" height="${size}">${defs}`
     + `<rect width="${W}" height="${W}" fill="${bg}"/>`
-    + `<path fill="${fg}" d="${d}"${round ? "" : ' shape-rendering="crispEdges"'}/>`;
-  if (logoHref) {
-    const mods = padModules(n), at = (n - mods) / 2 + 4, box = 0.22 * n, xy = num((W - box) / 2);
-    svg += `<rect x="${at}" y="${at}" width="${mods}" height="${mods}" rx="1" fill="${bg}"/>`
-      + `<image href="${logoHref}" x="${xy}" y="${xy}" width="${num(box)}" height="${num(box)}" preserveAspectRatio="xMidYMid meet"/>`;
+    + `<path fill="${paint}" d="${d}"${round ? "" : ' shape-rendering="crispEdges"'}/>`;
+  if (logo) {
+    const box = 0.22 * n, xy = num((W - box) / 2);
+    svg += `<image href="${logo.href}" x="${xy}" y="${xy}" width="${num(box)}" height="${num(box)}" preserveAspectRatio="xMidYMid meet"/>`;
   }
   return `${svg}</svg>\n`;
 }
@@ -359,6 +416,7 @@ const MODES = ["text", "link", "wifi", "contact", "email", "sms", "image"];
 function render(main, tool) {
   const state = {
     area: "create", mode: "text", text: "", link: "", dots: "square", logo: "videl", fg: "#2563EB", bg: "#FFFFFF", size: 1024,
+    fill: "solid", from: "#2563EB", to: "#7C3AED", angle: 45,
     wifi: { ssid: "", pass: "", sec: "WPA", hidden: false },
     contact: { first: "", last: "", phone: "", email: "", org: "", title: "", url: "", adr: "" },
     email: { to: "", subject: "", body: "" },
@@ -432,7 +490,8 @@ function render(main, tool) {
   const emailBox = h("div", { class: "field qr-fields" },
     entry(state.email, "to", t.to, { ...ltr, inputmode: "email" }),
     entry(state.email, "subject", t.subject),
-    entry(state.email, "body", t.body, { rows: 4 }));
+    entry(state.email, "body", t.body, { rows: 4 }),
+    h("p", { class: "qr-hint" }, t.emailHint));
   const smsBox = h("div", { class: "field qr-fields" },
     entry(state.sms, "num", t.num, { ...ltr, inputmode: "tel" }),
     entry(state.sms, "msg", t.msg, { rows: 4 }));
@@ -445,14 +504,38 @@ function render(main, tool) {
 
   // Colours
   const warn = h("p", { class: "qr-warn", role: "status" });
+  // "input" fires while the picker is dragged, so the preview follows live.
   const colour = (key, label) => {
     const out = h("output", { class: "num", dir: "ltr" }, state[key]);
     return h("div", { class: "field" },
-      h("label", { for: `qr-${key}` }, label),
+      label ? h("label", { for: `qr-${key}` }, label) : null,
       h("div", { class: "color-row" },
-        h("input", { id: `qr-${key}`, type: "color", value: state[key],
+        h("input", { id: `qr-${key}`, type: "color", value: state[key], "aria-label": label ? null : t.fg,
           oninput: (e) => { state[key] = e.target.value.toUpperCase(); out.textContent = state[key]; schedule(); } }),
         out));
+  };
+  const setAngle = (v) => {
+    if (Number.isNaN(v)) return;
+    state.angle = Math.min(359, Math.max(0, Math.round(v)));
+    angleRange.value = state.angle;
+    if (+angleNum.value !== state.angle) angleNum.value = state.angle;
+    schedule();
+  };
+  // Left to right in Arabic too: the angle turns clockwise on screen either way.
+  const angleRange = h("input", { type: "range", min: 0, max: 359, value: state.angle, dir: "ltr", "aria-label": t.angle,
+    oninput: (e) => setAngle(+e.target.value) });
+  const angleNum = h("input", { id: "qr-angle", class: "range-num", type: "number", min: 0, max: 359, value: state.angle, dir: "ltr", inputmode: "numeric",
+    oninput: (e) => setAngle(parseFloat(e.target.value)), onchange: () => { angleNum.value = state.angle; } });
+  const solidBox = colour("fg", "");
+  const gradientBox = h("div", { class: "qr-pair" }, colour("from", t.start), colour("to", t.end));
+  const angleBox = h("div", { class: "field" }, h("label", { for: "qr-angle" }, t.angle),
+    h("div", { class: "range-row" }, angleRange, angleNum, h("span", { class: "unit", "aria-hidden": "true" }, "°")));
+  const setFill = (v) => {
+    state.fill = v;
+    solidBox.hidden = v !== "solid";
+    gradientBox.hidden = v === "solid";
+    angleBox.hidden = v !== "linear";
+    schedule();
   };
 
   const createGrid = h("div", { class: "ws-grid" },
@@ -469,7 +552,10 @@ function render(main, tool) {
         (v) => { state.dots = v; schedule(); }, "track")),
       h("div", { class: "field" }, seg(t.logo, "qr-logo", [["videl", t.logoVidel], ["none", t.logoNone]], state.logo,
         (v) => { state.logo = v; schedule(); }, "track")),
-      colour("fg", t.fg), colour("bg", t.bg), warn));
+      h("div", { class: "field qr-fields" },
+        seg(t.fg, "qr-fill", [["solid", t.solid], ["linear", t.linear], ["radial", t.radial]], state.fill, setFill, "track"),
+        solidBox, gradientBox, angleBox),
+      colour("bg", t.bg), warn));
 
   // Read: a picture in (pick, drop or paste), every code found out, decoded here.
   const readInput = picker("image/*,.heic,.heif", readFile);
@@ -499,6 +585,7 @@ function render(main, tool) {
 
   setArea(state.area);
   setMode(state.mode);
+  setFill(state.fill);
   renderImage();
 
   // Live preview: at most one redraw per frame while typing.
@@ -533,9 +620,16 @@ function render(main, tool) {
     empty.classList.toggle("is-error", !!data && !qr);
     saveBtn.disabled = svgBtn.disabled = !qr;
     if (copyBtn) copyBtn.disabled = !qr;
-    const advice = weakContrast(state.fg, state.bg) ? t.warn : "";
+    const advice = colours().some((c) => weakContrast(c, state.bg)) ? t.warn : "";
     if (warn.textContent !== advice) warn.textContent = advice;   // announce only on change
-    if (qr) drawQR(canvas, qr, state.size, state.fg, state.bg, mark, round);
+    if (qr) drawQR(canvas, qr, state.size, fill(), state.bg, mark, round);
+  }
+
+  function fill() {
+    return state.fill === "solid" ? state.fg : { kind: state.fill, from: state.from, to: state.to, angle: state.angle };
+  }
+  function colours() {
+    return state.fill === "solid" ? [state.fg] : [state.from, state.to];
   }
 
   function setArea(area) {
@@ -642,11 +736,11 @@ function render(main, tool) {
   async function saveSvg() {
     if (!shown) return;
     const { qr, mark, round } = shown;
-    let href = null;
+    let logo = null;
     if (mark) {
-      try { href = await logoHref(); } catch { message(exportMsg, t.offline, true); return; }
+      try { logo = { href: await logoHref(), mask: logoMask(qr.getModuleCount(), mark) }; } catch { message(exportMsg, t.offline, true); return; }
     }
-    saveBlob(new Blob([qrSVG(qr, state.size, state.fg, state.bg, href, round)], { type: "image/svg+xml" }), "videl-qr.svg");
+    saveBlob(new Blob([qrSVG(qr, state.size, fill(), state.bg, logo, round)], { type: "image/svg+xml" }), "videl-qr.svg");
   }
 
   async function copy() {
