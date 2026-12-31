@@ -45,7 +45,8 @@ _ACCEPTS: dict[str, set[str]] = {
 
 # Tools whose section takes several files at once (populate_files or
 # populate_batch_files); the rest take one.
-MULTI = {"convert", "merge", "collage", "image_editor", "pixel_art", "scrub", "watermark"}
+MULTI = {"convert", "merge", "collage", "image_editor", "pixel_art", "scrub", "watermark",
+         "pdf_toolkit"}
 
 
 def suggest_tools(paths: list[str]) -> list[str]:

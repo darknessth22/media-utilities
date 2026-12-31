@@ -29,6 +29,7 @@ CALLS = {
     "split_pdf": pdf_toolkit.split_pdf,
     "extract_images_from_pdf": pdf_toolkit.extract_images_from_pdf,
     "render_pages_png": pdf_toolkit.render_pages_png,
+    "render_thumbnail": pdf_toolkit.render_thumbnail,
     "write_searchable_pdf": pdf_toolkit.write_searchable_pdf,
 }
 

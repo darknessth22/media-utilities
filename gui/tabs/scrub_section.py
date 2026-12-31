@@ -10,8 +10,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -23,6 +21,7 @@ from core.i18n import tr
 from core.scrubber import scrub_batch, _SUPPORTED_EXTS
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker, pro_error_handled
 
 
@@ -84,11 +83,12 @@ class ScrubSection(QScrollArea):
         self._hint_intro.setStyleSheet("font-size: 12px;")
         layout.addWidget(self._hint_intro)
 
-        self._file_list = QListWidget()
-        self._file_list.setObjectName("FileList")
-        self._file_list.setFixedHeight(200)
-        self._file_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self._file_list.setAcceptDrops(False)
+        self._file_list = FileBatch(
+            self._settings,
+            "Media files (" + " ".join(f"*{e}" for e in sorted(_SUPPORTED_EXTS)) + ")",
+            _SUPPORTED_EXTS, list_height=200,
+        )
+        layout.addWidget(self._file_list.toolbar())
         layout.addWidget(self._file_list)
 
         btn_row = QHBoxLayout()
@@ -201,14 +201,10 @@ class ScrubSection(QScrollArea):
         self._add_paths(sorted(paths))
 
     def _add_paths(self, paths: list[str]) -> None:
-        existing = {self._file_list.item(i).text() for i in range(self._file_list.count())}
-        for p in paths:
-            if p not in existing:
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     def _remove_selected(self) -> None:
-        for item in self._file_list.selectedItems():
-            self._file_list.takeItem(self._file_list.row(item))
+        self._file_list.remove_selected()
 
     def _update_count(self) -> None:
         n = self._file_list.count()
@@ -223,6 +219,7 @@ class ScrubSection(QScrollArea):
         self._add_files_btn.setText(tr("btn_add_files"))
         self._add_dir_btn.setText(tr("btn_add_folder"))
         self._remove_btn.setText(tr("btn_remove_selected"))
+        self._file_list.retranslate_ui()
         self._clear_btn.setText(tr("btn_clear_all"))
         self._update_count()
         self._hdr_out.setText(tr("hdr_output_folder"))
@@ -276,7 +273,7 @@ class ScrubSection(QScrollArea):
             self.status_message.emit("Cancelled.", False)
             return
 
-        paths = [self._file_list.item(i).text() for i in range(self._file_list.count())]
+        paths = self._file_list.paths()
         if not paths:
             self.status_message.emit("Add at least one file to scrub.", True)
             return
@@ -285,7 +282,7 @@ class ScrubSection(QScrollArea):
 
         self._progress_bar.setRange(0, len(paths))
         self._progress_bar.setValue(0)
-        self._set_busy(True, f"Scrubbing {len(paths)} file(s)…", f"Processing…")
+        self._set_busy(True, f"Scrubbing {len(paths)} file(s)…", "Processing…")
 
         def _do():
             def _prog(done, _total):

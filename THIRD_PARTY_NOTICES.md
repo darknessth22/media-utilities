@@ -10,6 +10,8 @@ Videl is built on the open-source software and AI models below. Each keeps its o
 - PyMuPDF (fitz): AGPL-3.0. Used only by the separate videl-pdf helper program, which is distributed under AGPL-3.0; its full source is pdf_helper.py, core/document.py and core/pdf_toolkit.py at https://github.com/darknessth22/media-utilities. https://github.com/pymupdf/PyMuPDF
 - Pillow: MIT-CMU. https://python-pillow.org
 - cryptography: Apache-2.0 or BSD-3-Clause. https://github.com/pyca/cryptography
+- segno (QR Generator): BSD-3-Clause. https://github.com/heuer/segno
+- zxing-cpp (QR Generator Read mode): Apache-2.0. https://github.com/zxing-cpp/zxing-cpp
 
 ## AI components (downloaded on demand)
 

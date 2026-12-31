@@ -1,8 +1,9 @@
 """PDF Toolkit: compress, merge, split, and image extraction using PyMuPDF."""
 from __future__ import annotations
 
-import os
 import io
+import os
+import shutil
 from typing import Callable
 
 
@@ -12,42 +13,69 @@ def _log(msg: str) -> None:
 
 # ── Compress ──────────────────────────────────────────────────────────────────
 
+def _rewrite_options(dpi: int, quality: int):
+    """Image rewrite settings: JPEG at `quality`, resampled to exactly `dpi`.
+
+    Doc.rewrite_images' own presets use averaging, which only shrinks by whole
+    factors (a 386 dpi photo with a 220 target stays at 386, so "Light" did
+    nothing). Bicubic hits the target. Images under 1.5x the target are left
+    alone: re-encoding them costs quality for little gain.
+    """
+    from fitz import mupdf
+
+    threshold = int(dpi * 1.5)
+    opts = mupdf.PdfImageRewriterOptions()
+    for kind in ("color_lossless", "color_lossy", "gray_lossless", "gray_lossy"):
+        setattr(opts, f"{kind}_image_recompress_method", mupdf.FZ_RECOMPRESS_JPEG)
+        setattr(opts, f"{kind}_image_recompress_quality", str(quality))
+        setattr(opts, f"{kind}_image_subsample_method", mupdf.FZ_SUBSAMPLE_BICUBIC)
+        setattr(opts, f"{kind}_image_subsample_to", dpi)
+        setattr(opts, f"{kind}_image_subsample_threshold", threshold)
+    opts.bitonal_image_recompress_method = mupdf.FZ_RECOMPRESS_FAX
+    opts.bitonal_image_subsample_method = mupdf.FZ_SUBSAMPLE_AVERAGE
+    opts.bitonal_image_subsample_to = dpi
+    opts.bitonal_image_subsample_threshold = threshold
+    return opts
+
+
 def compress_pdf(
     input_path: str,
     output_path: str,
     image_dpi: int = 150,
+    quality: int = 70,
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[bool, str]:
-    """Re-save a PDF with downsampled images to reduce file size.
+    """Shrink a PDF the way iLovePDF does: text and vectors stay as they are.
+
+    Only embedded images are touched: any image above ~1.5x image_dpi is
+    downsampled to image_dpi and re-encoded as JPEG at `quality`. Then unused
+    objects are dropped, streams deflated, objects packed into object streams
+    and fonts subset. If that does not make the file smaller, the original
+    bytes are written instead: the output is never bigger than the input.
 
     Returns (success, output_path_or_error_message).
-    image_dpi controls the resolution images are resampled to (72/150/300).
     """
     try:
         import fitz
 
-        doc = fitz.open(input_path)
-        total = len(doc)
-        out_doc = fitz.open()
-
-        for page_num, page in enumerate(doc):
-            if progress_cb:
-                progress_cb(page_num + 1, total)
-
-            # Render page to pixmap at target DPI then re-insert as image page
-            mat = fitz.Matrix(image_dpi / 72, image_dpi / 72)
-            pix = page.get_pixmap(matrix=mat, alpha=False)
-
-            new_page = out_doc.new_page(width=page.rect.width, height=page.rect.height)
-            new_page.insert_image(new_page.rect, pixmap=pix)
-
-        out_doc.save(output_path, garbage=4, deflate=True, clean=True)
-        out_doc.close()
-        doc.close()
-
         orig_size = os.path.getsize(input_path)
-        new_size = os.path.getsize(output_path)
-        _log(f"Compressed: {orig_size // 1024} KB → {new_size // 1024} KB")
+        with fitz.open(input_path) as doc:
+            if doc.needs_pass:
+                return False, "The PDF is password protected."
+            doc.rewrite_images(options=_rewrite_options(image_dpi, quality))
+            try:
+                doc.subset_fonts()
+            except Exception as e:  # noqa: BLE001 — subsetting is a bonus, never fatal
+                _log(f"subset_fonts skipped: {e}")
+            data = doc.tobytes(garbage=4, deflate=True, deflate_images=True,
+                               deflate_fonts=True, use_objstms=1, clean=True)
+        if len(data) >= orig_size:
+            shutil.copyfile(input_path, output_path)
+            _log(f"Already compact ({orig_size // 1024} KB): kept the original")
+        else:
+            with open(output_path, "wb") as fh:
+                fh.write(data)
+            _log(f"Compressed: {orig_size // 1024} KB -> {len(data) // 1024} KB")
         return True, output_path
     except Exception as e:
         _log(f"compress_pdf failed: {e}")
@@ -56,13 +84,47 @@ def compress_pdf(
 
 # ── Merge ─────────────────────────────────────────────────────────────────────
 
+# Images Merge accepts besides PDFs. fitz reads most of them itself; WebP,
+# HEIC and anything else it refuses go through Pillow first.
+MERGE_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff",
+                    ".gif", ".heic", ".heif"}
+
+
+def _image_as_pdf(path: str):
+    """One-page PDF document holding the image at its own size."""
+    import fitz
+
+    try:
+        with fitz.open(path) as img:
+            return fitz.open("pdf", img.convert_to_pdf())
+    except Exception:  # noqa: BLE001 — fall back to Pillow below
+        pass
+    from PIL import Image, ImageOps
+
+    try:
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+    except ImportError:
+        pass
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+    with fitz.open("png", buf.getvalue()) as img:
+        return fitz.open("pdf", img.convert_to_pdf())
+
+
 def merge_pdfs(
     input_paths: list[str],
     output_path: str,
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> tuple[bool, str]:
-    """Merge multiple PDF files into one.
+    """Merge PDFs and images, in the given order, into one PDF.
 
+    Each image becomes one page the size of the image.
     Returns (success, output_path_or_error_message).
     """
     if not input_paths:
@@ -75,13 +137,16 @@ def merge_pdfs(
         for i, path in enumerate(input_paths):
             if progress_cb:
                 progress_cb(i + 1, total)
-            src = fitz.open(path)
+            if os.path.splitext(path)[1].lower() in MERGE_IMAGE_EXTS:
+                src = _image_as_pdf(path)
+            else:
+                src = fitz.open(path)
             merged.insert_pdf(src)
             src.close()
 
         merged.save(output_path, garbage=4, deflate=True)
         merged.close()
-        _log(f"Merged {total} files → {output_path}")
+        _log(f"Merged {total} files -> {output_path}")
         return True, output_path
     except Exception as e:
         _log(f"merge_pdfs failed: {e}")
@@ -232,6 +297,17 @@ def get_pdf_page_count(path: str) -> int:
             return len(doc)
     except Exception:
         return -1
+
+
+def render_thumbnail(input_path: str, out_png: str, max_px: int = 160) -> str:
+    """Render page 1 to a PNG no larger than max_px on its long side."""
+    import fitz
+
+    with fitz.open(input_path) as doc:
+        page = doc[0]
+        zoom = max_px / max(page.rect.width, page.rect.height, 1)
+        page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False).save(out_png)
+    return out_png
 
 
 # ── OCR support (the PyMuPDF half; core/ocr.py runs the OCR engines) ─────────

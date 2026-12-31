@@ -535,7 +535,7 @@ class _HomePage extends StatelessWidget {
           icon: Icons.apps_rounded,
           title: 'More tools',
           body:
-              'Open the menu, then Tools: Trim, Crop, Convert, Merge, Mute, Extract Audio, GIF, Frame Grab and Colour Palette.',
+              'Open the menu, then Tools: Trim, Crop, Convert, Merge, Mute, Extract Audio, GIF, Frame Grab, Colour Palette and QR Generator.',
         ),
         const SizedBox(height: 10),
         const _InfoBlurb(

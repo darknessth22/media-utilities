@@ -64,6 +64,7 @@ _TOOL_COLOR: dict[str, str] = {
     "transcript":       "#0891B2",
     "image_editor":     "#D946EF",
     "photo_restore":    "#FB7185",
+    "qr":               "#2563EB",
     "history":          "#6B7280",
 }
 
@@ -95,6 +96,7 @@ _TOOL_CATEGORY: dict[str, str] = {
     "image_editor": "image",
     "photo_restore": "image",
     "pixel_art": "image",
+    "qr": "image",
 }
 
 # Order of the tool cards (the first 7 also appear on Home). Everything else
@@ -106,7 +108,7 @@ _TOOL_ORDER: list[str] = [
     "spatial", "document", "scrub", "chunk", "watermark", "frame_grabber",
     "palette", "collage", "bg_eraser", "vocal_isolator", "upscaler", "video_upscaler",
     "pdf_toolkit", "jumpcut", "subtitles", "transcript", "image_editor",
-    "photo_restore", "pixel_art", "folder_rules", "history",
+    "photo_restore", "pixel_art", "qr", "folder_rules", "history",
 ]
 
 

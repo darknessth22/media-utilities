@@ -9,6 +9,7 @@ import '../../core/native_bridges/ffmpeg_runner.dart';
 import '../../core/native_bridges/python_runner.dart';
 import '../../core/recent_jobs.dart';
 import '../../core/theme/videl_theme.dart';
+import 'file_batch.dart';
 import 'pro_prompt.dart';
 
 typedef CommandBuilder = String Function(String input, String output);
@@ -162,6 +163,19 @@ class _ToolShellState extends State<ToolShell> {
             onPick: _pick,
             multi: widget.allowMulti || widget.batch,
           ),
+          if ((widget.allowMulti || widget.batch) && _inputs.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            FileBatch(
+              files: _inputs,
+              enabled: !_busy,
+              onMove: (from, to) => setState(() => _inputs = moved(_inputs, from, to)),
+              onRemove: (i) => setState(() => _inputs = List.of(_inputs)..removeAt(i)),
+              onReplace: (i) async {
+                final path = await pickOne(widget.fileType);
+                if (path != null && mounted) setState(() => _inputs = List.of(_inputs)..[i] = path);
+              },
+            ),
+          ],
           if (widget.paramsBuilder != null) ...[
             const SizedBox(height: 12),
             Container(

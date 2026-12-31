@@ -34,8 +34,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -79,6 +77,7 @@ from core.image_editor import (
 )
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker, pro_error_handled
 
 
@@ -1616,10 +1615,14 @@ class ImageEditorSection(QScrollArea):
         self._single_row.addWidget(self._single_browse_btn)
         layout.addLayout(self._single_row)
 
-        self._batch_list = QListWidget()
-        self._batch_list.setObjectName("FileList")
-        self._batch_list.setFixedHeight(140)
+        self._batch_list = FileBatch(
+            self._settings, "Images (" + " ".join(f"*{e}" for e in sorted(_IMAGE_EXTS)) + ")",
+            _IMAGE_EXTS, list_height=140,
+        )
         self._batch_list.setVisible(False)
+        self._batch_bar = self._batch_list.toolbar()
+        self._batch_bar.setVisible(False)
+        layout.addWidget(self._batch_bar)
         layout.addWidget(self._batch_list)
 
         batch_btns = QHBoxLayout()
@@ -1629,10 +1632,14 @@ class ImageEditorSection(QScrollArea):
         self._batch_dir_btn = QPushButton(tr("btn_add_folder"))
         self._batch_dir_btn.setObjectName("BrowseBtn")
         self._batch_dir_btn.clicked.connect(self._batch_add_folder)
+        self._batch_remove_btn = QPushButton(tr("btn_remove"))
+        self._batch_remove_btn.setObjectName("BrowseBtn")
+        self._batch_remove_btn.clicked.connect(self._batch_list.remove_selected)
         self._batch_clear_btn = QPushButton(tr("btn_clear_all"))
         self._batch_clear_btn.setObjectName("BrowseBtn")
         self._batch_clear_btn.clicked.connect(self._batch_list.clear)
-        for b in (self._batch_add_btn, self._batch_dir_btn, self._batch_clear_btn):
+        for b in (self._batch_add_btn, self._batch_dir_btn, self._batch_remove_btn,
+                  self._batch_clear_btn):
             b.setVisible(False)
             batch_btns.addWidget(b)
         batch_btns.addStretch()
@@ -1640,7 +1647,8 @@ class ImageEditorSection(QScrollArea):
         return card
 
     def _on_mode_toggled(self, checked: bool) -> None:
-        for w in (self._batch_list, self._batch_add_btn, self._batch_dir_btn, self._batch_clear_btn):
+        for w in (self._batch_bar, self._batch_list, self._batch_add_btn, self._batch_dir_btn,
+                  self._batch_remove_btn, self._batch_clear_btn):
             w.setVisible(checked)
         self._single_input.setVisible(not checked)
         self._single_browse_btn.setVisible(not checked)
@@ -1669,10 +1677,7 @@ class ImageEditorSection(QScrollArea):
         self._batch_add(sorted(paths))
 
     def _batch_add(self, paths: list[str]) -> None:
-        existing = {self._batch_list.item(i).text() for i in range(self._batch_list.count())}
-        for p in paths:
-            if p not in existing:
-                self._batch_list.addItem(QListWidgetItem(p))
+        self._batch_list.add_paths(paths)
         if not self._src_image and self._batch_list.count() > 0:
             self._load_source(self._batch_list.item(0).text())
 
@@ -3647,7 +3652,7 @@ class ImageEditorSection(QScrollArea):
         out_dir = self._out_input.text().strip() or None
 
         if batch_mode:
-            paths = [self._batch_list.item(i).text() for i in range(self._batch_list.count())]
+            paths = self._batch_list.paths()
             if not paths:
                 self.status_message.emit(tr("ie_err_no_images"), True)
                 return
@@ -3770,7 +3775,9 @@ class ImageEditorSection(QScrollArea):
         self._single_browse_btn.setText(tr("btn_browse"))
         self._batch_add_btn.setText(tr("btn_add_files"))
         self._batch_dir_btn.setText(tr("btn_add_folder"))
+        self._batch_remove_btn.setText(tr("btn_remove"))
         self._batch_clear_btn.setText(tr("btn_clear_all"))
+        self._batch_list.retranslate_ui()
         self._hdr_preview.setText(tr("hdr_ie_preview"))
         self._compare_btn.setText(tr("btn_ie_compare"))
         self._compare_btn.setToolTip(tr("tip_ie_compare"))

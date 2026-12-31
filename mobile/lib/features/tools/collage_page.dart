@@ -18,6 +18,7 @@ import '../../core/native_bridges/ffmpeg_runner.dart';
 import '../../core/native_bridges/python_runner.dart';
 import '../../core/recent_jobs.dart';
 import '../../core/theme/videl_theme.dart';
+import '../../shared/widgets/file_batch.dart';
 import '../../shared/widgets/pro_prompt.dart';
 import 'collage.dart';
 
@@ -251,6 +252,48 @@ class _CollagePageState extends State<CollagePage> {
       _cropping = false;
     }
     _refreshSound();
+  }
+
+  void _move(int from, int to) {
+    _stopPreview();
+    final order = moved(_items, from, to);
+    _items
+      ..clear()
+      ..addAll(order);
+    if (_layout != null) _applyLayout(_layout!);
+  }
+
+  /// Another file in the same box and place in the order.
+  Future<void> _replace(int i) async {
+    final path = await pickOne(FileType.media);
+    if (path == null || !mounted) return;
+    _stopPreview();
+    setState(() => _loading = true);
+    CollageItem? it;
+    try {
+      it = await _load(path);
+    } catch (_) {}
+    if (!mounted) return;
+    final old = i < _items.length ? _items[i] : null;
+    if (it != null && old != null) {
+      it
+        ..cx = old.cx
+        ..cy = old.cy
+        ..w = old.w
+        ..h = old.h
+        ..angle = old.angle;
+      _items[i] = it;
+      _players.remove(old)?.dispose();
+      if (_sel == old) _sel = it;
+      if (_sound == old) _sound = it;
+      _refreshSound();
+    } else if (it != null) {
+      _players.remove(it)?.dispose(); // the item went away meanwhile
+    }
+    setState(() {
+      _loading = false;
+      if (it == null) _status = 'Could not open: ${p.basename(path)}';
+    });
   }
 
   void _clear() {
@@ -798,6 +841,19 @@ class _CollagePageState extends State<CollagePage> {
           ),
         ),
       ]),
+      if (_items.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        FileBatch(
+          files: [for (final it in _items) it.source],
+          enabled: !_loading && !_busy,
+          onMove: (from, to) => setState(() => _move(from, to)),
+          onRemove: (i) => setState(() => _remove(_items[i])),
+          onReplace: _replace,
+        ),
+        const SizedBox(height: 6),
+        _label('The order above is the layout order; later files sit on top, '
+            'and in a sequence the videos play in this order.'),
+      ],
       const SizedBox(height: 10),
       _label('Tap to select, drag to move, pinch to resize, twist to turn. '
           'Double-tap an item to choose the part it shows. '

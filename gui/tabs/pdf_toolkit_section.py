@@ -11,12 +11,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTextEdit,
@@ -27,6 +24,7 @@ from PySide6.QtWidgets import (
 from core.i18n import tr
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker
 from utils import model_manager
 from utils.install_errors import classify as classify_install_error
@@ -34,11 +32,17 @@ from utils.model_manager import InsufficientDiskError
 
 
 _PDF_FILTER = "PDF Files (*.pdf)"
+# Merge takes images too; each becomes one page (core/pdf_toolkit.MERGE_IMAGE_EXTS).
+_MERGE_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff",
+               ".gif", ".heic", ".heif"}
+_MERGE_FILTER = "PDFs and images ({})".format(" ".join(f"*{e}" for e in sorted(_MERGE_EXTS)))
 
+# Compression strength -> (label key, image dpi, JPEG quality). Only embedded
+# images are resampled; text and vector graphics are never rasterised.
 _QUALITY_PRESETS = [
-    ("pdf_quality_screen", 72),
-    ("pdf_quality_web", 150),
-    ("pdf_quality_print", 300),
+    ("pdf_level_strong", 96, 50),
+    ("pdf_level_recommended", 150, 70),
+    ("pdf_level_light", 220, 85),
 ]
 
 _MODES = [
@@ -62,6 +66,10 @@ _OCR_LANG_OPTIONS = [
 ]
 # Per-engine subset (RapidOCR has fewer combinations).
 _OCR_LANGS_RAPID = {"en", "ch", "ja", "ko"}
+
+
+def _size(n: int) -> str:
+    return f"{n / 1024:.0f} KB" if n < 1024 ** 2 else f"{n / 1024 ** 2:.1f} MB"
 
 
 def _card() -> QFrame:
@@ -133,17 +141,22 @@ class _CompressPane(QWidget):
         row = QHBoxLayout()
         row.setSpacing(8)
         self._quality_btns: dict[int, QPushButton] = {}
-        for key, dpi in _QUALITY_PRESETS:
+        for key, dpi, _q in _QUALITY_PRESETS:
             btn = QPushButton(tr(key))
             btn.setObjectName("ChipBtn")
             btn.setCheckable(True)
             btn.setFlat(True)
-            btn.setFixedWidth(90)
+            btn.setMinimumWidth(110)
             btn.clicked.connect(lambda _c, d=dpi: self._select_quality(d))
             self._quality_btns[dpi] = btn
             row.addWidget(btn)
         row.addStretch()
         v.addLayout(row)
+        self._hint_q = QLabel(tr("hint_pdf_compress"))
+        self._hint_q.setObjectName("TextMuted")
+        self._hint_q.setWordWrap(True)
+        self._hint_q.setStyleSheet("font-size: 12px;")
+        v.addWidget(self._hint_q)
         self._select_quality(150)
         return card
 
@@ -206,8 +219,9 @@ class _CompressPane(QWidget):
         self._src_inp.setPlaceholderText(tr("ph_pdf_source"))
         self._src_btn.setText(tr("btn_browse"))
         self._hdr_q.setText(tr("hdr_pdf_quality"))
-        for (key, dpi), btn in zip(_QUALITY_PRESETS, self._quality_btns.values()):
+        for (key, _dpi, _q), btn in zip(_QUALITY_PRESETS, self._quality_btns.values()):
             btn.setText(tr(key))
+        self._hint_q.setText(tr("hint_pdf_compress"))
         self._hdr_out.setText(tr("hdr_output_folder"))
         self._out_inp.setPlaceholderText(tr("ph_same_dir"))
         self._out_btn.setText(tr("btn_browse"))
@@ -228,6 +242,7 @@ class _CompressPane(QWidget):
             return
 
         dpi = self._selected_dpi
+        quality = next(q for _k, d, q in _QUALITY_PRESETS if d == dpi)
         out_dir = self._out_inp.text().strip() or os.path.dirname(src)
         base = os.path.splitext(os.path.basename(src))[0]
         out_path = os.path.join(out_dir, f"{base}_compressed.pdf")
@@ -237,8 +252,11 @@ class _CompressPane(QWidget):
 
         def _do():
             from core.pdf_bridge import compress_pdf
-            ok, result = compress_pdf(src, out_path, image_dpi=dpi)
-            return {"success": ok, "path": result if ok else None, "error": result if not ok else None}
+            ok, result = compress_pdf(src, out_path, image_dpi=dpi, quality=quality)
+            if not ok:
+                return {"success": False, "path": None, "error": result}
+            return {"success": True, "path": result,
+                    "before": os.path.getsize(src), "after": os.path.getsize(result)}
 
         self._worker = Worker(_do)
         self._worker.signals.result.connect(self._on_result)
@@ -261,7 +279,15 @@ class _CompressPane(QWidget):
             get_history_manager().add_item(
                 HistoryItem(task_type="pdf_compress", file_name=fn, file_path=fp, status="success")
             )
-            self.status_message.emit(f"Done → {fn}", False)
+            before, after = result["before"], result["after"]
+            if after >= before:
+                msg = tr("pdf_compress_already_compact").format(name=fn, size=_size(before))
+            else:
+                msg = tr("pdf_compress_done").format(
+                    name=fn, before=_size(before), after=_size(after),
+                    pct=round(100 * (before - after) / before),
+                )
+            self.status_message.emit(msg, False)
         else:
             self.status_message.emit(f"Error: {result['error']}", True)
 
@@ -288,6 +314,7 @@ class _MergePane(QWidget):
         layout.addWidget(self._build_files_card())
         layout.addWidget(self._build_output_card())
         layout.addWidget(self._build_progress_card())
+        layout.addStretch(1)  # the stack is as tall as its tallest pane; keep cards compact
 
     def _build_files_card(self):
         card = _card()
@@ -297,10 +324,8 @@ class _MergePane(QWidget):
         self._hdr_files = _hdr(tr("hdr_pdf_files_to_merge"))
         v.addWidget(self._hdr_files)
 
-        self._file_list = QListWidget()
-        self._file_list.setFixedHeight(140)
-        self._file_list.setToolTip(tr("tip_pdf_drag_to_reorder"))
-        self._file_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        self._file_list = FileBatch(self._settings, _MERGE_FILTER, _MERGE_EXTS, list_height=160)
+        v.addWidget(self._file_list.toolbar())
         v.addWidget(self._file_list)
 
         btn_row = QHBoxLayout()
@@ -311,7 +336,7 @@ class _MergePane(QWidget):
 
         self._remove_btn = QPushButton(tr("btn_remove_selected"))
         self._remove_btn.setObjectName("BrowseBtn")
-        self._remove_btn.clicked.connect(self._remove_selected)
+        self._remove_btn.clicked.connect(self._file_list.remove_selected)
         btn_row.addWidget(self._remove_btn)
 
         self._clear_btn = QPushButton(tr("btn_clear_list"))
@@ -360,13 +385,13 @@ class _MergePane(QWidget):
 
     def _add_files(self):
         start = os.path.expanduser("~")
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("dlg_select_pdfs"), start, _PDF_FILTER)
-        for p in paths:
-            self._file_list.addItem(QListWidgetItem(p))
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("dlg_select_pdfs_images"), start, _MERGE_FILTER)
+        self._file_list.add_paths(paths)
 
-    def _remove_selected(self):
-        for item in self._file_list.selectedItems():
-            self._file_list.takeItem(self._file_list.row(item))
+    def populate_files(self, paths: list[str]):
+        self._file_list.add_paths(
+            [p for p in paths if os.path.splitext(p)[1].lower() in _MERGE_EXTS])
 
     def _browse_out(self):
         start = os.path.expanduser("~")
@@ -381,6 +406,7 @@ class _MergePane(QWidget):
         self._add_btn.setText(tr("btn_add_files"))
         self._remove_btn.setText(tr("btn_remove_selected"))
         self._clear_btn.setText(tr("btn_clear_list"))
+        self._file_list.retranslate_ui()
         self._hdr_out.setText(tr("hdr_output_file"))
         self._out_inp.setPlaceholderText(tr("ph_pdf_merged_output"))
         self._out_btn.setText(tr("btn_browse"))
@@ -392,7 +418,7 @@ class _MergePane(QWidget):
             self.status_message.emit(tr("status_cancelled"), False)
             return
 
-        paths = [self._file_list.item(i).text() for i in range(self._file_list.count())]
+        paths = self._file_list.paths()
         if len(paths) < 2:
             self.status_message.emit(tr("err_pdf_merge_min_files"), True)
             return
@@ -1495,6 +1521,16 @@ class PdfToolkitSection(QScrollArea):
             btn.setText(tr(key))
         for pane in self._panes:
             pane.retranslate_ui()
+
+    def populate_files(self, paths: list[str]):
+        """Several files, an image, or anything while Merge is open: Merge takes them."""
+        merge = 1
+        if (len(paths) > 1 or self._active_mode == merge
+                or not paths[0].lower().endswith(".pdf")):
+            self._select_mode(merge)
+            self._panes[merge].populate_files(paths)
+        else:
+            self.populate_file(paths[0])
 
     def populate_file(self, path: str):
         """Pre-fill source path into the active pane if it supports single-file input."""

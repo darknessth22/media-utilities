@@ -15,6 +15,7 @@ import '../../core/native_bridges/ffmpeg_runner.dart';
 import '../../core/native_bridges/python_runner.dart';
 import '../../core/recent_jobs.dart';
 import '../../core/theme/videl_theme.dart';
+import '../../shared/widgets/file_batch.dart';
 import '../../shared/widgets/pro_prompt.dart';
 import '../../shared/widgets/tool_shell.dart';
 import '../../shared/widgets/video_scrubber.dart';
@@ -1164,6 +1165,22 @@ class _ConvertPageState extends State<ConvertPage> {
               ]),
             ),
           ),
+          if (_inputs.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            FileBatch(
+              files: _inputs,
+              enabled: !_busy,
+              onMove: (from, to) => setState(() => _inputs = moved(_inputs, from, to)),
+              onRemove: (i) => setState(() => _inputs = List.of(_inputs)..removeAt(i)),
+              onReplace: (i) async {
+                final path = await pickOne(FileType.any);
+                if (path == null || !mounted) return;
+                setState(() => _cvtDetectType(path) == _mediaType
+                    ? _inputs = (List.of(_inputs)..[i] = path)
+                    : _status = 'Pick files of one kind: all videos, all audio or all images.');
+              },
+            ),
+          ],
           // Format chips (shown only after file picked)
           if (_formats.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -1294,7 +1311,7 @@ class _MergePageState extends State<MergePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Merge')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           OutlinedButton.icon(
@@ -1306,27 +1323,15 @@ class _MergePageState extends State<MergePage> {
           ),
           if (_inputs.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 200),
-              decoration: BoxDecoration(
-                color: VidelColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: VidelColors.border),
-              ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _inputs.length,
-                itemBuilder: (_, i) => ListTile(
-                  dense: true,
-                  leading: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: VidelColors.accent,
-                      child: Text('${i + 1}',
-                          style: const TextStyle(fontSize: 11))),
-                  title: Text(p.basename(_inputs[i]),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-              ),
+            FileBatch(
+              files: _inputs,
+              enabled: !_busy,
+              onMove: (from, to) => setState(() => _inputs = moved(_inputs, from, to)),
+              onRemove: (i) => setState(() => _inputs = List.of(_inputs)..removeAt(i)),
+              onReplace: (i) async {
+                final path = await pickOne(FileType.video);
+                if (path != null && mounted) setState(() => _inputs = List.of(_inputs)..[i] = path);
+              },
             ),
           ],
           const SizedBox(height: 16),

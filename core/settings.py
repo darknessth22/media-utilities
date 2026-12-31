@@ -48,6 +48,8 @@ class UserSettings:
     # The app version last opened. Empty on a first run (the splash shows);
     # older than VERSION after an update (What's new shows once).
     seen_version: str = ""
+    # Batch file lists (gui/widgets/file_batch.py): "list" or "grid".
+    batch_view: str = "list"
     version: int = 14
 
 

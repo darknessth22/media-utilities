@@ -1,6 +1,6 @@
 # Videl
 
-Free, open-source media toolkit for Windows, Linux and Android, plus a web app that needs no install. Download videos and music, convert, trim, compress and merge video, make GIFs, edit PDFs, remove image backgrounds, isolate vocals, upscale photos and more. Your files are processed on your own device, never uploaded.
+Free, open-source media toolkit for Windows, Linux and Android, plus a web app that needs no install. Download videos and music, convert, trim, compress and merge video, make GIFs, edit PDFs, remove image backgrounds, isolate vocals, upscale photos and more. Your files are processed on your own device, never uploaded (the one exception: an image you choose to share through a QR code).
 
 - **Website and downloads:** [videl.app](https://videl.app)
 - **Web app, runs in your browser:** [app.videl.app](https://app.videl.app)
@@ -54,10 +54,11 @@ All builds are on the [Releases](https://github.com/darknessth22/media-utilities
 
 **Images**
 - Image Editor with reusable presets, Frame Grabber, Hex Palette, Pixel Art
+- QR Generator: a QR code for text, a link, a Wi-Fi login, a contact card, an email, an SMS or an image, in your colours, with square or rounded dots and the Videl logo in the middle or no logo; save as PNG or SVG. Read mode decodes codes from an image file, a drop, a paste or a box dragged on the screen, offline, with actions that fit the code (open link, copy Wi-Fi password). An image is uploaded only when you press Upload (after a notice), with its EXIF and location data removed first, and is deleted from Videl's server after 30 days or sooner through its delete link
 
 **Documents**
 - Document Convert (PDF, DOCX, PPTX and Markdown, with a Markdown viewer)
-- PDF Toolkit (compress, merge, split and extract images)
+- PDF Toolkit (compress, merge PDFs and images into one PDF, split and extract images)
 
 **Files**
 - Folder Rules (auto-sort and tidy folders), History of past jobs
@@ -200,7 +201,9 @@ Alternatively, select a browser directly (less reliable).
 - Vocal Isolator GPU (CUDA 12.8) requires compute capability ≥ 7.0; Maxwell/Pascal fall back to CPU
 - AI Upscaler requires Vocal Isolator installed first (it reuses torch)
 - AI Video Upscaler High quality (FlashVSR+) is a separate 7 GB download. It runs only in video memory, never in system RAM: it needs Windows, an NVIDIA RTX 30-series or newer card with 16 GB, and about 13.5 GB of that free, so close games and other GPU-heavy apps first. Output is capped at about 1080p. On other PCs the option is shown greyed out with the reason
-- PDF Compress works by re-rendering — gains are largest on image-heavy PDFs
+- PDF Compress works like iLovePDF: text and vector drawings are kept as they are and only the photos inside are downsampled and re-encoded (Strong, Recommended or Light). Gains are largest on image-heavy PDFs; a file that is already compact is kept as it is, never made bigger
+- Merge PDF takes images too (JPG, PNG, WebP, BMP, TIFF, GIF, HEIC), mixed with PDFs in any order; each image becomes one page the size of the image
+- Every batch list (Merge PDF, Merge Videos, image batch Convert, Image Editor batch, Watermark, Metadata Scrubber) has a List and a Grid view with a small preview of each file, drag to reorder in both, and Replace to swap a file in place. Collage has Replace for the selected item
 
 ---
 

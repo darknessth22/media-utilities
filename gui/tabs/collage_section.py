@@ -491,6 +491,11 @@ class CollageSection(QWidget):
         self._add_btn.clicked.connect(self._pick_files)
         lay.addWidget(self._add_btn)
         row = QHBoxLayout()
+        self._replace_btn = QPushButton(tr("btn_replace"))
+        self._replace_btn.setObjectName("BrowseBtn")
+        self._replace_btn.setToolTip(tr("tip_batch_replace"))
+        self._replace_btn.clicked.connect(self.replace_selected)
+        row.addWidget(self._replace_btn)
         self._remove_btn = QPushButton(tr("btn_remove"))
         self._remove_btn.setObjectName("BrowseBtn")
         self._remove_btn.clicked.connect(self.remove_selected)
@@ -821,6 +826,35 @@ class CollageSection(QWidget):
         self._layout = layout_id
         self._on_selection()
 
+    def replace_selected(self) -> None:
+        """Swap the selected photo/video for another file in the same box."""
+        old = self._selected()
+        if old is None:
+            self.status_message.emit(tr("collage_select_to_replace"), True)
+            return
+        exts = " ".join(f"*{e}" for e in sorted(collage.IMAGE_EXTS | collage.VIDEO_EXTS))
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("dlg_replace_file"), os.path.dirname(old.path), f"({exts})")
+        if not path:
+            return
+        new = self._load(path)
+        if new is None:
+            self.status_message.emit(
+                tr("collage_cannot_open").format(names=os.path.basename(path)), True)
+            return
+        self._stop_preview()
+        self.set_cropping(None)
+        new.set_box(old.w, old.h)
+        new.setRotation(old.rotation())
+        new.setZValue(old.zValue())  # keeps its place in the layout and export order
+        self._arranging = True
+        new.setPos(old.pos())
+        self._arranging = False
+        self._scene.removeItem(old)
+        self._scene.addItem(new)
+        new.setSelected(True)
+        self._refresh_export()
+
     def remove_selected(self) -> None:
         self.set_cropping(None)
         for item in self._scene.selectedItems():
@@ -1114,6 +1148,8 @@ class CollageSection(QWidget):
     def retranslate_ui(self) -> None:
         self._hdr_items.setText(tr("hdr_collage_items"))
         self._add_btn.setText(tr("btn_collage_add"))
+        self._replace_btn.setText(tr("btn_replace"))
+        self._replace_btn.setToolTip(tr("tip_batch_replace"))
         self._remove_btn.setText(tr("btn_remove"))
         self._clear_btn.setText(tr("btn_clear_all"))
         self._hint_items.setText(tr("hint_collage_items"))

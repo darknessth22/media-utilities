@@ -7,14 +7,11 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QProgressBar,
     QPushButton,
     QRadioButton,
@@ -25,9 +22,10 @@ from PySide6.QtWidgets import (
 )
 
 from core.i18n import tr
-from core.watermarker import watermark_batch, _VIDEO_EXTS, _IMAGE_EXTS, _ALL_EXTS, PRESET_OPTIONS
+from core.watermarker import watermark_batch, _ALL_EXTS, PRESET_OPTIONS
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker, pro_error_handled
 from utils.ffmpeg import detect_hw_encoders
 
@@ -96,10 +94,12 @@ class WatermarkSection(QScrollArea):
         self._hdr_files = _section_header(tr("hdr_video_image_files"))
         layout.addWidget(self._hdr_files)
 
-        self._file_list = QListWidget()
-        self._file_list.setObjectName("FileList")
-        self._file_list.setFixedHeight(180)
-        self._file_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self._file_list = FileBatch(
+            self._settings,
+            "Media files (" + " ".join(f"*{e}" for e in sorted(_ALL_EXTS)) + ")",
+            _ALL_EXTS, list_height=180,
+        )
+        layout.addWidget(self._file_list.toolbar())
         layout.addWidget(self._file_list)
 
         btn_row = QHBoxLayout()
@@ -449,14 +449,10 @@ class WatermarkSection(QScrollArea):
         self._add_paths(sorted(paths))
 
     def _add_paths(self, paths: list[str]) -> None:
-        existing = {self._file_list.item(i).text() for i in range(self._file_list.count())}
-        for p in paths:
-            if p not in existing:
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     def _remove_selected(self) -> None:
-        for item in self._file_list.selectedItems():
-            self._file_list.takeItem(self._file_list.row(item))
+        self._file_list.remove_selected()
 
     def _update_count(self) -> None:
         n = self._file_list.count()
@@ -509,6 +505,7 @@ class WatermarkSection(QScrollArea):
         self._wm_add_files_btn.setText(tr("btn_add_files"))
         self._wm_add_dir_btn.setText(tr("btn_add_folder"))
         self._wm_remove_btn.setText(tr("btn_remove_selected"))
+        self._file_list.retranslate_ui()
         self._wm_clear_btn.setText(tr("btn_clear_all"))
         self._update_count()
         self._hdr_wm_type.setText(tr("hdr_watermark_type"))
@@ -555,7 +552,7 @@ class WatermarkSection(QScrollArea):
             self.status_message.emit("Cancelled.", False)
             return
 
-        paths = [self._file_list.item(i).text() for i in range(self._file_list.count())]
+        paths = self._file_list.paths()
         if not paths:
             self.status_message.emit("Add at least one video file.", True)
             return

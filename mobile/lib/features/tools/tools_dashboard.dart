@@ -4,6 +4,7 @@ import '../../core/theme/videl_theme.dart';
 import '../downloader/downloader_page.dart';
 import 'batch_tools.dart';
 import 'collage_page.dart';
+import 'qr_page.dart';
 import 'tool_pages.dart';
 
 class _Tool {
@@ -46,6 +47,8 @@ final _tools = <_Tool>[
       (_) => const WatermarkPage(), const Color(0xFF0E7490)),
   _Tool(Icons.privacy_tip_rounded, 'Metadata Scrubber', 'Remove location and hidden details',
       (_) => const ScrubPage(), const Color(0xFF7C3AED)),
+  _Tool(Icons.qr_code_2_rounded, 'QR Generator', 'Codes for text, links and images',
+      (_) => const QrPage(), const Color(0xFF2563EB)),
 ];
 
 class ToolsDashboard extends StatelessWidget {

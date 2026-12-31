@@ -1,0 +1,17 @@
+name = "videl-qr-share"
+main = "worker.js"
+compatibility_date = "2026-11-13"
+workers_dev = false
+routes = [{ pattern = "i.videl.app", custom_domain = true }]
+
+# Images for the QR Generator's Image mode. A lifecycle rule deletes them after
+# 30 days (see worker.js for the one-time setup commands).
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "videl-qr-images"
+
+# 5 uploads per minute per IP.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+simple = { limit = 5, period = 60 }

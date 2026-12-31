@@ -2,6 +2,9 @@
 # AI packages are installed on-demand at runtime into ai_packages/ next to the exe.
 yt-dlp>=2023.3.4
 Pillow>=9.5.0
+segno==1.6.6
+# QR Generator Read mode (decoder, imported lazily).
+zxing-cpp>=3.2.3
 # Pixel Art engine (core/pixel_art.py): Lab colour, k-means, Kuwahara.
 # Imported when the app starts, so it must be in the build, not an AI add-on.
 numpy>=1.26

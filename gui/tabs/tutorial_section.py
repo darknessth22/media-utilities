@@ -48,6 +48,7 @@ _TUTORIAL_DATA_EN = [
             "Drag files onto the window to load them instantly.",
             "Batch Convert is faster than converting files one at a time.",
             "Customize output filenames in Settings → Output Naming.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
         ],
     },
     {
@@ -194,13 +195,14 @@ _TUTORIAL_DATA_EN = [
         ),
         "steps": [
             "Click Add Files… and pick two or more videos.",
-            "Reorder rows by drag or the ▲ / ▼ buttons.",
+            "Reorder files by drag (in the list or the grid) or the ▲ / ▼ buttons. Replace swaps the selected file for another.",
             "Set the output filename (defaults to merged.mp4).",
             "Click Merge.",
         ],
         "tips": [
             "Same codec + resolution = near-instant merge with no quality loss.",
             "Mismatched videos auto-re-encode to match the first file.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
         ],
     },
     {
@@ -223,6 +225,7 @@ _TUTORIAL_DATA_EN = [
             "Loop shorter videos so every cell keeps moving until the end.",
             "Set Videos to One after another to play them in turn, each with its own sound, instead of all at once.",
             "Press Play under the canvas to watch the videos move in place before you export.",
+            "Select an item and click Replace to put another photo or video in the same box.",
         ],
     },
     {
@@ -243,6 +246,7 @@ _TUTORIAL_DATA_EN = [
             "PNG logos with transparent background give the cleanest result.",
             "GPU acceleration (NVIDIA / AMD / Intel) is 5–10× faster than CPU.",
             "Encode settings only apply to video — images stamp without re-encoding.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
         ],
     },
     {
@@ -399,6 +403,7 @@ _TUTORIAL_DATA_EN = [
             "No quality loss — files are remuxed without re-encoding.",
             "Useful before sharing files publicly.",
             "Supports MP4, MKV, AVI, MOV, WEBM, FLV, MP3, WAV, AAC, FLAC, OGG, M4A.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
         ],
     },
     {
@@ -499,18 +504,20 @@ _TUTORIAL_DATA_EN = [
         "emoji": "📄",
         "title": "PDF Toolkit",
         "description": (
-            "Compress, merge, split, and extract images from PDFs."
+            "Compress, merge (PDFs and images), split, and extract images from PDFs."
         ),
         "steps": [
             "Pick an operation: Compress, Merge, Split, Extract Images, or OCR.",
-            "Compress — pick a preset (Screen 72 / Web 150 / Print 300 dpi). Click Apply.",
-            "Merge — add 2+ PDFs. Drag rows to reorder. Set output path. Click Apply.",
+            "Compress — pick a level (Strong / Recommended / Light). Click Apply. The result shows the size before and after.",
+            "Merge — add 2+ PDFs or images (JPG, PNG, WebP, BMP, TIFF, GIF, HEIC) in any mix. Drag files to reorder, in the list or the grid. Set output path. Click Apply.",
             "Split — All Pages, or Custom Range (e.g. 1-3, 5, 7-9).",
             "Extract Images — Embedded Images, or Pages as JPEG (set DPI).",
             "OCR — pick an engine (RapidOCR or EasyOCR), language, and output mode (Searchable PDF or Text File). First run prompts to install the engine; weights are stored offline.",
         ],
         "tips": [
-            "Compress shines on image-heavy PDFs; text-only see smaller gains.",
+            "Compress keeps text and drawings sharp and only shrinks the photos inside, like iLovePDF. A PDF that is already compact is kept as it is, never made bigger.",
+            "In Merge, each image becomes one page the size of the image.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
             "Custom Range accepts comma-separated pages and ranges: '1, 3-5, 8'.",
             "Pages as JPEG at 150 dpi balances quality and size.",
             "OCR — RapidOCR (~120 MB) is the fast pick for English and CJK scripts. For Arabic and 80+ other languages use EasyOCR (~350 MB CPU; uses GPU when available).",
@@ -744,6 +751,7 @@ _TUTORIAL_DATA_EN = [
             "Enhance tips: Vibrance protects skin tones better than Saturation; Clarity adds local-contrast punch; Dehaze rescues flat, hazy shots.",
             "Masks are non-destructive and stack in order — Invert flips a mask, Opacity dials its whole effect up or down, and raising Feather gives a soft, seamless blend.",
             "Saved presets capture every control: fit, flip, enhance, filter, strength, masks, and all adjustment values.",
+            "Every batch list has List and Grid views: Grid shows a small preview of each file. Drag files to set the order, and use Replace to swap one file for another in the same place.",
         ],
     },
     {
@@ -913,6 +921,30 @@ _TUTORIAL_DATA_EN = [
             "Collage is free at 720p with up to 4 photos and videos and a small Videl mark. Pro adds 1080p, any number of items and the 3 × 3 layout, without the mark.",
         ],
     },
+    {
+        "emoji": "🔳",
+        "title": "QR Generator",
+        "description": (
+            "Make a QR code for text, a link, a Wi-Fi login, a contact, an email, an SMS "
+            "or an image, in your own colours, or read the codes in a picture."
+        ),
+        "steps": [
+            "Under Create, choose Text, Link, Wi-Fi, Contact, Email, SMS or Image.",
+            "Fill in the fields. The preview updates as you type.",
+            "For an image, click Browse, read the notice, then click Upload image. The code opens the image on any phone.",
+            "Under Look, pick the code colour, the background, the logo and square or rounded dots.",
+            "Pick a size and click Save PNG, Save SVG for print work, or Copy image to paste it somewhere.",
+            "To read a code, switch to Read and open, drop or paste a picture (Ctrl+V), or click Pick from Screen and drag a box around a code.",
+        ],
+        "tips": [
+            "Codes are made and read on your computer. Only an image you upload is sent, to Videl's server, with its location and camera details removed first.",
+            "Uploaded images are deleted after 30 days. Delete from server removes one sooner; Copy delete link keeps a link that deletes it even after you close Videl.",
+            "A Wi-Fi code lets guests join your network by scanning, without typing the password.",
+            "Square dots scan most reliably. Use rounded dots for looks, and test the code with a phone.",
+            "Keep a dark code colour on a light background. Videl warns you when a colour pair may not scan.",
+            "A link without https:// gets it added, so phones open it as a web page.",
+        ],
+    },
 ]
 
 _TUTORIAL_DATA_AR = [
@@ -954,6 +986,7 @@ _TUTORIAL_DATA_AR = [
             "اسحب الملفات على النافذة لتحميلها فوراً.",
             "التحويل الجماعي أسرع من تحويل الملفات واحداً تلو الآخر.",
             "خصّص اسم الإخراج من الإعدادات ← تسمية الإخراج.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
         ],
     },
     {
@@ -1096,13 +1129,14 @@ _TUTORIAL_DATA_AR = [
         ),
         "steps": [
             "انقر 'إضافة ملفات...' واختر فيديوهين أو أكثر.",
-            "أعد ترتيب الصفوف بالسحب أو زرَّي ▲/▼.",
+            "أعد ترتيب الملفات بالسحب (في القائمة أو الشبكة) أو بزرَّي ▲/▼. «استبدال» يبدّل الملف المحدد بآخر.",
             "حدد اسم ملف الإخراج (الافتراضي merged.mp4).",
             "انقر 'دمج'.",
         ],
         "tips": [
             "نفس الترميز والدقة = دمج فوري بدون فقدان.",
             "الفيديوهات المختلفة تُرمَّز تلقائياً لمطابقة أول ملف.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
         ],
     },
     {
@@ -1125,6 +1159,7 @@ _TUTORIAL_DATA_AR = [
             "فعّل تكرار الفيديوهات الأقصر لتبقى كل خانة متحركة حتى النهاية.",
             "اختر في الفيديوهات «واحدًا تلو الآخر» لتعمل بالتناوب، كلٌّ بصوته، بدل أن تعمل كلها معًا.",
             "اضغط 'تشغيل' أسفل اللوحة لترى الفيديوهات تتحرك في أماكنها قبل التصدير.",
+            "حدّد عنصراً وانقر 'استبدال' لتضع صورة أو فيديو آخر في الإطار نفسه.",
         ],
     },
     {
@@ -1145,6 +1180,7 @@ _TUTORIAL_DATA_AR = [
             "PNG بخلفية شفافة يعطي أنظف نتيجة.",
             "تسريع GPU (NVIDIA/AMD/Intel) أسرع 5-10 أضعاف من المعالج.",
             "إعدادات الترميز للفيديو فقط — الصور تُطبع بلا إعادة ترميز.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
         ],
     },
     {
@@ -1298,6 +1334,7 @@ _TUTORIAL_DATA_AR = [
             "بلا فقدان في الجودة — إعادة تغليف بدون إعادة ترميز.",
             "مفيد قبل مشاركة الملفات علنياً.",
             "يدعم MP4، MKV، AVI، MOV، WEBM، FLV، MP3، WAV، AAC، FLAC، OGG، M4A.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
         ],
     },
     {
@@ -1397,18 +1434,20 @@ _TUTORIAL_DATA_AR = [
         "emoji": "📄",
         "title": "أدوات PDF",
         "description": (
-            "اضغط ودمّج وقسّم واستخرج الصور من ملفات PDF."
+            "اضغط ودمّج (ملفات PDF وصوراً) وقسّم واستخرج الصور من ملفات PDF."
         ),
         "steps": [
             "اختر العملية: ضغط، دمج، تقسيم، استخراج صور، أو تعرّف ضوئي (OCR).",
-            "ضغط — اختر إعداداً مسبقاً (شاشة 72 / ويب 150 / طباعة 300 نقطة). انقر 'تطبيق'.",
-            "دمج — أضف ملفَين أو أكثر. أعد ترتيبهم بالسحب. حدد مسار الإخراج. انقر 'تطبيق'.",
+            "ضغط — اختر المستوى (قوي / موصى به / خفيف). انقر 'تطبيق'. تظهر النتيجة الحجم قبل الضغط وبعده.",
+            "دمج — أضف ملفَّين أو أكثر من PDF أو الصور (JPG وPNG وWebP وBMP وTIFF وGIF وHEIC) بأي مزيج. أعد ترتيبها بالسحب في القائمة أو الشبكة. حدد مسار الإخراج. انقر 'تطبيق'.",
             "تقسيم — جميع الصفحات أو نطاق مخصص (مثل 1-3، 5، 7-9).",
             "استخراج صور — صور مضمّنة، أو صفحات بصيغة JPEG (حدد الدقة).",
             "تعرّف ضوئي (OCR) — اختر المحرّك (RapidOCR أو EasyOCR) واللغة ونوع الإخراج (PDF قابل للبحث أو ملف نصّي). سيُطلب منك تثبيت المحرّك في أوّل تشغيل وتُحفظ الأوزان للعمل دون إنترنت.",
         ],
         "tips": [
-            "الضغط أفضل للملفات الغنية بالصور؛ الملفات النصية تستفيد أقل.",
+            "الضغط يُبقي النص والرسومات واضحة ويصغّر الصور داخل الملف فقط، مثل iLovePDF. الملف المضغوط أصلاً يبقى كما هو ولا يكبر أبداً.",
+            "في الدمج تصبح كل صورة صفحة واحدة بحجم الصورة.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
             "النطاق المخصص يقبل صفحات وفترات مفصولة بفواصل: '1، 3-5، 8'.",
             "150 نقطة لـ JPEG توازن جيد بين الجودة والحجم.",
             "OCR — RapidOCR (نحو 120 ميغابايت) خيار سريع للإنجليزية ولغات شرق آسيا. للعربية وأكثر من 80 لغة أخرى استخدم EasyOCR (نحو 350 ميغابايت CPU، يستخدم GPU عند توفّره).",
@@ -1640,6 +1679,7 @@ _TUTORIAL_DATA_AR = [
             "نصائح التحسين: 'الحيوية' تحمي ألوان البشرة أفضل من 'التشبع'؛ 'الوضوح' يضيف قوة التباين المحلي؛ 'إزالة الضباب' تنقذ الصور الباهتة والضبابية.",
             "الأقنعة غير إتلافية وتتراكم بالترتيب — 'عكس' يقلب القناع، و'العتامة' ترفع أثره كاملاً أو تخفضه، ورفع 'تنعيم الحواف' يعطي مزجاً ناعماً وسلساً.",
             "تحفظ الإعدادات المسبقة كل عناصر التحكم: الاحتواء والقلب والتحسين والفلتر والشدّة والأقنعة وقيم التعديل.",
+            "كل قائمة ملفات متعددة لها عرضان: «قائمة» و«شبكة»، والشبكة تعرض معاينة صغيرة لكل ملف. اسحب الملفات لتحديد الترتيب، واستخدم «استبدال» لتبديل ملف بآخر في المكان نفسه.",
         ],
     },
     {
@@ -1808,6 +1848,30 @@ _TUTORIAL_DATA_AR = [
             "مجمّع الصور مجاني بدقة 720p وحتى 4 صور وفيديوهات مع علامة Videl صغيرة. يضيف Pro دقة 1080p وأي عدد من العناصر وتخطيط 3 × 3، بلا علامة.",
         ],
     },
+    {
+        "emoji": "🔳",
+        "title": "مولّد رموز QR",
+        "description": (
+            "أنشئ رمز QR لنص أو رابط أو شبكة Wi-Fi أو جهة اتصال أو بريد أو رسالة SMS "
+            "أو صورة، بألوانك، أو اقرأ الرموز في صورة."
+        ),
+        "steps": [
+            "من إنشاء، اختر نص أو رابط أو Wi-Fi أو جهة اتصال أو بريد أو رسالة SMS أو صورة.",
+            "املأ الحقول. تتحدّث المعاينة أثناء الكتابة.",
+            "للصورة، انقر تصفح واقرأ التنبيه ثم انقر رفع الصورة. يفتح الرمز الصورة على أي هاتف.",
+            "من المظهر، اختر لون الرمز والخلفية والشعار والنقاط المربعة أو الدائرية.",
+            "اختر الحجم وانقر حفظ PNG، أو حفظ SVG للطباعة، أو نسخ الصورة للصقها في مكان آخر.",
+            "لقراءة رمز، انتقل إلى قراءة وافتح صورة أو أفلتها أو الصقها (Ctrl+V)، أو انقر «التقاط من الشاشة» واسحب مربعاً حول الرمز.",
+        ],
+        "tips": [
+            "تُنشأ الرموز وتُقرأ على جهازك. فقط الصورة التي ترفعها تُرسل إلى خادم Videl، بعد إزالة الموقع وبيانات الكاميرا منها.",
+            "تُحذف الصور المرفوعة بعد 30 يومًا. يحذفها زر حذف من الخادم قبل ذلك، ويحفظ زر نسخ رابط الحذف رابطاً يحذفها حتى بعد إغلاق Videl.",
+            "رمز Wi-Fi يتيح للضيوف الاتصال بشبكتك بالمسح، دون كتابة كلمة المرور.",
+            "النقاط المربعة هي الأسهل قراءة. استخدم الدائرية للمظهر، وجرّب الرمز بهاتف.",
+            "استخدم لونًا داكنًا للرمز على خلفية فاتحة. ينبّهك Videl إذا كان زوج الألوان قد لا يُقرأ.",
+            "الرابط بدون https:// تُضاف إليه، لتفتحه الهواتف كصفحة ويب.",
+        ],
+    },
 ]
 
 
@@ -1855,6 +1919,7 @@ _TUTORIAL_SECTION_IDS: list[str | None] = [
     None,              # 38 Screen Tools (global overlays, no section)
     "pixel_art",       # 39 Pixel Art
     None,              # 40 Videl Pro and your license (Settings → License)
+    "qr",              # 41 QR Generator
 ]
 
 

@@ -62,12 +62,19 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    // QR Read (MainActivity qr_decode): pure Java decoder, no native libs.
+    implementation "com.google.zxing:core:3.5.3"
+}
+
 chaquopy {
     defaultConfig {
         version = "3.11"
         pip {
             // Nightly master — Facebook/IG/TikTok extractors lag in stable releases.
             install "https://github.com/yt-dlp/yt-dlp/archive/refs/heads/master.tar.gz"
+            // QR Generator (videl_qr.py): pure Python, no Flutter package needed.
+            install "segno==1.6.6"
         }
     }
 }

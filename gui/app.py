@@ -61,6 +61,7 @@ from gui.tabs.watermark_section import WatermarkSection
 from gui.tabs.frame_grabber_section import FrameGrabberSection
 from core.hotkey import GlobalHotkey
 from gui.tabs.palette_section import PaletteSection
+from gui.tabs.qr_section import QrSection
 from gui.tabs.bg_eraser_section import BgEraserSection
 from gui.tabs.pdf_toolkit_section import PdfToolkitSection
 from gui.tabs.subtitles_section import SubtitlesSection
@@ -390,6 +391,14 @@ _SECTIONS_META = [
         "icon": "pixel_art.svg",
         "tab_keys": ["tab_pixel_art"],
         "action_key": "action_pixel_art",
+    },
+    {
+        "id": "qr",
+        "cls": QrSection,
+        "label_key": "section_qr",
+        "icon": "qr.svg",
+        "tab_keys": ["tab_qr"],
+        "action_key": "action_save_qr",
     },
     {
         "id": "folder_rules",

@@ -24,6 +24,7 @@ def test_several_files_only_offer_tools_that_take_several():
     tools = suggest_tools(["a.mp4", "b.mp4"])
     assert tools and set(tools) <= MULTI
     assert "merge" in tools and "trim" not in tools
+    assert "pdf_toolkit" in suggest_tools(["a.pdf", "b.pdf"])  # Merge PDF takes several
     # A mix only fits tools that take every one of the files.
     assert suggest_tools(["a.mp4", "b.jpg"]) == ["convert", "collage", "watermark", "pixel_art"]
 

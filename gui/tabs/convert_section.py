@@ -21,12 +21,9 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -36,6 +33,7 @@ from core.i18n import tr
 from core.converter import convert_images
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker, pro_error_handled
 from utils.ffmpeg import ffmpeg_path
 from utils.naming import apply_name_template
@@ -46,6 +44,7 @@ _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".heic", ".heif
 _AUDIO_EXTS = {".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a"}
 _VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv"}
 
+_BATCH_IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.bmp *.gif *.webp *.heic *.heif)"
 _IMAGE_FORMATS = ["JPG", "PNG", "WEBP", "BMP", "GIF", "HEIC", "ICO"]
 _AUDIO_FORMATS = ["MP3", "WAV", "AAC", "FLAC", "OGG", "M4A"]
 _VIDEO_FORMATS = ["MP4", "MKV", "AVI", "MOV", "WEBM", "FLV", "MP3"]
@@ -463,10 +462,9 @@ class _BatchConvertView(QWidget):
         self._hdr_imgs = _section_header(tr("hdr_image_files"))
         layout.addWidget(self._hdr_imgs)
 
-        self._file_list = QListWidget()
-        self._file_list.setObjectName("FileList")
-        self._file_list.setFixedHeight(140)
-        self._file_list.setAcceptDrops(False)
+        self._file_list = FileBatch(self._settings, _BATCH_IMAGE_FILTER, _IMAGE_EXTS,
+                                    list_height=160)
+        layout.addWidget(self._file_list.toolbar())
         layout.addWidget(self._file_list)
 
         row = QHBoxLayout()
@@ -476,6 +474,11 @@ class _BatchConvertView(QWidget):
         self._batch_add_btn.setObjectName("BrowseBtn")
         self._batch_add_btn.clicked.connect(self._add_files)
         row.addWidget(self._batch_add_btn)
+
+        self._batch_remove_btn = QPushButton(tr("btn_remove_selected"))
+        self._batch_remove_btn.setObjectName("BrowseBtn")
+        self._batch_remove_btn.clicked.connect(self._file_list.remove_selected)
+        row.addWidget(self._batch_remove_btn)
 
         self._batch_clear_btn = QPushButton(tr("btn_clear"))
         self._batch_clear_btn.setObjectName("BrowseBtn")
@@ -565,7 +568,9 @@ class _BatchConvertView(QWidget):
     def retranslate_ui(self) -> None:
         self._hdr_imgs.setText(tr("hdr_image_files"))
         self._batch_add_btn.setText(tr("btn_add_files"))
+        self._batch_remove_btn.setText(tr("btn_remove_selected"))
         self._batch_clear_btn.setText(tr("btn_clear"))
+        self._file_list.retranslate_ui()
         self._hdr_fmt2.setText(tr("hdr_target_format"))
         self._hdr_batch_out.setText(tr("hdr_output_folder"))
         self._out_input.setPlaceholderText(tr("ph_same_dirs"))
@@ -576,14 +581,9 @@ class _BatchConvertView(QWidget):
             self,
             "Select Image Files",
             os.path.expanduser("~"),
-            "Images (*.jpg *.jpeg *.png *.bmp *.gif *.webp *.heic *.heif)",
+            _BATCH_IMAGE_FILTER,
         )
-        for p in paths:
-            if not any(
-                self._file_list.item(i).text() == p
-                for i in range(self._file_list.count())
-            ):
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     def _browse_output(self) -> None:
         start = self._out_input.text() or os.path.expanduser("~")
@@ -593,12 +593,7 @@ class _BatchConvertView(QWidget):
 
     def add_files_from_paths(self, paths: list[str]) -> None:
         """Pre-populate file list (called by DnD handler)."""
-        for p in paths:
-            if not any(
-                self._file_list.item(i).text() == p
-                for i in range(self._file_list.count())
-            ):
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     # ── Action ─────────────────────────────────────────────────────────────────
 
@@ -609,7 +604,7 @@ class _BatchConvertView(QWidget):
             self.status_message.emit("Cancelled.", False)
             return
 
-        paths = [self._file_list.item(i).text() for i in range(self._file_list.count())]
+        paths = self._file_list.paths()
         if not paths:
             self.status_message.emit("Please add at least one image file.", True)
             return

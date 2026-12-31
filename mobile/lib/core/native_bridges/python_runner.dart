@@ -48,6 +48,29 @@ class PythonRunner {
   static Future<void> imageConvert(String src, String out, String format) =>
       _ch.invokeMethod('image_convert', {'src': src, 'out': out, 'format': format});
 
+  // A small JPEG frame of a video for file lists (MainActivity.kt), or null.
+  static Future<Uint8List?> videoThumb(String path, {int size = 240}) =>
+      _ch.invokeMethod<Uint8List>('video_thumb', {'path': path, 'size': size}).catchError((_) => null);
+
+  // QR modules from segno (videl_qr.py): rows of '0'/'1', no quiet zone.
+  // Null when the text is too long for one QR code. [level] is 'm', 'q' or 'h'.
+  static Future<List<String>?> qrMatrix(String text, String level) async {
+    final raw = await _ch.invokeMethod<String>('qr_matrix', {'text': text, 'level': level});
+    return (raw == null || raw.isEmpty) ? null : raw.split('\n');
+  }
+
+  // QR Read: the text of every QR code in a picture (zxing, MainActivity.kt).
+  static Future<List<String>> qrDecode(String path) async =>
+      (await _ch.invokeListMethod<String>('qr_decode', {'path': path})) ?? const [];
+
+  // A copy of a JPEG/PNG/WebP with the EXIF rotation applied and no metadata.
+  static Future<void> stripMetadata(String src, String out, String format) =>
+      _ch.invokeMethod('strip_metadata', {'src': src, 'out': out, 'format': format});
+
+  // Android share sheet for a file inside the app's cache directory.
+  static Future<void> shareFile(String path, String mime) =>
+      _ch.invokeMethod('share_file', {'path': path, 'mime': mime}).then((_) {});
+
   static Future<void> mediaScan(String path) async {
     await _ch.invokeMethod('media_scan', {'path': path});
   }

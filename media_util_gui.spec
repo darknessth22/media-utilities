@@ -2,7 +2,10 @@
 
 import os
 import sys
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules, collect_all, collect_dynamic_libs
+from PyInstaller.utils.hooks import (
+    collect_data_files, collect_submodules, collect_all, collect_dynamic_libs,
+    collect_delvewheel_libs_directory,
+)
 
 IS_WIN = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
@@ -119,6 +122,12 @@ hiddenimports += _pip_hidden
 
 hiddenimports += collect_submodules('pillow_heif')
 
+# zxing-cpp: the QR Generator's Read mode imports it lazily. Its Windows wheel
+# is delvewheel-built, so its msvcp140 copy lives in zxing_cpp.libs next to
+# the package, outside what collect_dynamic_libs sees.
+hiddenimports += ['zxingcpp', 'zxingcpp.zxingcpp']
+datas, _zxing_binaries = collect_delvewheel_libs_directory('zxingcpp', 'zxing_cpp.libs', datas=datas)
+
 # playwright: imported directly by interceptor
 hiddenimports += collect_submodules('playwright')
 
@@ -210,7 +219,7 @@ block_cipher = None
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=pyside6_binaries + _pip_binaries,
+    binaries=pyside6_binaries + _pip_binaries + _zxing_binaries,
     datas=datas,
     hiddenimports=hiddenimports + [
         'openpyxl.cell._writer',
@@ -289,6 +298,8 @@ pdf_hidden = [
     'fitz', 'pymupdf', 'docx', 'docx.shared', 'docx.enum', 'docx.enum.text',
     'pptx', 'pptx.util', 'openpyxl', 'openpyxl.cell._writer',
     'openpyxl.worksheet._writer', 'docx2pdf', 'statistics', 'unicodedata',
+    # Merge PDF turns images into pages; Pillow reads what fitz cannot (WebP, HEIC).
+    'PIL', 'pillow_heif',
 ]
 if IS_WIN:
     pdf_hidden += ['win32com', 'win32com.client', 'pywintypes', 'win32api', 'winreg']
@@ -305,7 +316,7 @@ h = Analysis(
     excludes=[
         'tkinter', '_tkinter', 'PySide6', 'shiboken6', 'torch', 'torchvision',
         'cv2', 'numpy.distutils', 'matplotlib', 'pandas', 'scipy',
-        'yt_dlp', 'playwright', 'pip',
+        'yt_dlp', 'playwright', 'pip', 'zxingcpp',
     ],
     cipher=block_cipher,
     noarchive=False,

@@ -13,8 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -25,8 +23,13 @@ from PySide6.QtWidgets import (
 from core.i18n import tr
 from core.history.manager import get_history_manager
 from core.history.models import HistoryItem
+from gui.widgets.file_batch import FileBatch
 from gui.worker import Worker
 from utils.ffmpeg import ffmpeg_path, ffprobe_path
+
+
+_VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v"}
+_VIDEO_FILTER = "Video files ({})".format(" ".join(f"*{e}" for e in sorted(_VIDEO_EXTS)))
 
 
 def _card() -> QFrame:
@@ -86,10 +89,8 @@ class MergeSection(QWidget):
         self._hdr_files = _section_header(tr("hdr_video_files_list"))
         layout.addWidget(self._hdr_files)
 
-        self._file_list = QListWidget()
-        self._file_list.setObjectName("FileList")
-        self._file_list.setFixedHeight(180)
-        self._file_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        self._file_list = FileBatch(self._settings, _VIDEO_FILTER, _VIDEO_EXTS)
+        layout.addWidget(self._file_list.toolbar())
         layout.addWidget(self._file_list)
 
         btn_row = QHBoxLayout()
@@ -182,22 +183,12 @@ class MergeSection(QWidget):
 
     def populate_files(self, paths: list[str]) -> None:
         """Append dropped/external file paths into the merge list (dedup)."""
-        for p in paths:
-            existing = [self._file_list.item(i).text() for i in range(self._file_list.count())]
-            if p not in existing:
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     def _add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Select Video Files",
-            os.path.expanduser("~"),
-            "Video files (*.mp4 *.mkv *.avi *.mov *.webm *.flv *.wmv *.m4v)",
-        )
-        for p in paths:
-            existing = [self._file_list.item(i).text() for i in range(self._file_list.count())]
-            if p not in existing:
-                self._file_list.addItem(QListWidgetItem(p))
+            self, "Select Video Files", os.path.expanduser("~"), _VIDEO_FILTER)
+        self._file_list.add_paths(paths)
 
     def _move_up(self) -> None:
         row = self._file_list.currentRow()
@@ -214,10 +205,7 @@ class MergeSection(QWidget):
             self._file_list.setCurrentRow(row + 1)
 
     def _remove_selected(self) -> None:
-        row = self._file_list.currentRow()
-        if row >= 0:
-            self._file_list.takeItem(row)
-
+        self._file_list.remove_selected()
 
     def retranslate_ui(self) -> None:
         self._hdr_files.setText(tr("hdr_video_files_list"))
@@ -226,6 +214,7 @@ class MergeSection(QWidget):
         self._merge_down_btn.setToolTip(tr("tip_merge_move_down"))
         self._merge_remove_btn.setText(tr("btn_remove"))
         self._merge_clear_btn.setText(tr("btn_clear_all"))
+        self._file_list.retranslate_ui()
         self._hdr_out.setText(tr("hdr_output_folder"))
         self._lbl_merge_fn.setText(tr("lbl_output_filename"))
         self._name_input.setPlaceholderText(tr("ph_merged_mp4"))
@@ -240,10 +229,7 @@ class MergeSection(QWidget):
             self._out_input.setText(d)
 
     def add_files_from_paths(self, paths: list[str]) -> None:
-        for p in paths:
-            existing = [self._file_list.item(i).text() for i in range(self._file_list.count())]
-            if p not in existing:
-                self._file_list.addItem(QListWidgetItem(p))
+        self._file_list.add_paths(paths)
 
     # ── Action ─────────────────────────────────────────────────────────────────
 
@@ -254,7 +240,7 @@ class MergeSection(QWidget):
             self.status_message.emit("Cancelled.", False)
             return
 
-        paths = [self._file_list.item(i).text() for i in range(self._file_list.count())]
+        paths = self._file_list.paths()
         if len(paths) < 2:
             self.status_message.emit("Please add at least 2 video files.", True)
             return

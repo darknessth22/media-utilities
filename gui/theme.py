@@ -180,6 +180,10 @@ QPushButton#SearchSidebarBtn {
 #CommandPaletteList::item { padding: 8px 10px; border-radius: 6px; }
 #CommandPaletteEmpty { font-size: 12px; }
 
+/* Batch file list (gui/widgets/file_batch.py), list and grid view */
+QListWidget#FileBatch { border-width: 1px; border-style: solid; border-radius: 8px; padding: 4px; outline: none; }
+QListWidget#FileBatch::item { border-radius: 6px; padding: 2px; }
+
 /* Dark mode label */
 #DarkModeLabel { font-size: 13px; }
 
@@ -371,6 +375,9 @@ QPushButton#SearchSidebarBtn:hover { background-color: #162040; color: #E6EDF3; 
 #CommandPaletteList { background-color: transparent; color: #E6EDF3; }
 #CommandPaletteList::item:selected { background-color: rgba(59,130,246,40); color: #3B82F6; }
 #CommandPaletteEmpty { color: #8B949E; }
+QListWidget#FileBatch { background-color: #0D1830; color: #E6EDF3; border-color: #1B2F4C; }
+QListWidget#FileBatch::item:hover { background-color: rgba(59,130,246,20); }
+QListWidget#FileBatch::item:selected { background-color: rgba(59,130,246,46); color: #E6EDF3; }
 #ToolCardDesc { color: #8B949E; }
 
 /* Dark mode toggle row */
@@ -565,6 +572,9 @@ QPushButton#SearchSidebarBtn:hover { background-color: #EFF6FF; color: #0A1020; 
 #CommandPaletteList { background-color: transparent; color: #0A1020; }
 #CommandPaletteList::item:selected { background-color: rgba(37,99,235,30); color: #2563EB; }
 #CommandPaletteEmpty { color: #57606A; }
+QListWidget#FileBatch { background-color: #F6F8FA; color: #0A1020; border-color: #D0D7DE; }
+QListWidget#FileBatch::item:hover { background-color: rgba(37,99,235,14); }
+QListWidget#FileBatch::item:selected { background-color: rgba(37,99,235,36); color: #0A1020; }
 
 /* Dark mode toggle row */
 #DarkModeRow { background-color: #FFFFFF; }
